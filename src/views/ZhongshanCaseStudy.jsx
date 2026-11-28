@@ -295,7 +295,7 @@ export default function ZhongshanCaseStudy() {
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
-      gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out" })
+      gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out", force3D: true })
     }, heroRef)
     return () => ctx.revert()
   }, [heroReady])
@@ -317,14 +317,23 @@ export default function ZhongshanCaseStudy() {
     return () => ctx.revert()
   }, [ready])
 
+  // Heavy non-critical work (idle image preload, video queue, ScrollTrigger refresh) waits until the
+  // hero intro has finished, so it can't steal frames from the slide-up / scale-in.
+  const [introSettled, setIntroSettled] = useState(false)
+  useEffect(() => {
+    if (!heroReady) return
+    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 2200)
+    return () => clearTimeout(t)
+  }, [heroReady])
+
   // Refresh ScrollTrigger when page settles or mobile/desktop layout switches
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !introSettled) return
     const t = gsap.delayedCall(0.3, () => ScrollTrigger.refresh())
     return () => t.kill()
-  }, [ready, isMobile])
+  }, [ready, introSettled, isMobile])
 
-  const videoGateEnabled = Boolean(ready && heroLoaded)
+  const videoGateEnabled = Boolean(ready && heroLoaded && introSettled)
   const imagesToPreload = useMemo(
     () => (isMobile ? IMAGE_PRELOAD_SRCS.slice(0, 2) : IMAGE_PRELOAD_SRCS),
     [isMobile]
@@ -358,7 +367,7 @@ export default function ZhongshanCaseStudy() {
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,env(safe-area-inset-bottom))_+_100lvh_-_100dvh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100dvh)] lg:pb-[calc(64px_+_100lvh_-_100dvh)]"
+        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,env(safe-area-inset-bottom))_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
       >
         <Media
           src={ASSETS.hero}
@@ -371,7 +380,7 @@ export default function ZhongshanCaseStudy() {
         <div className={`${CONTAINER} relative z-10`}>
           <div
             data-hero-meta
-            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
+            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3svh,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
           >
             <span className="md:col-span-6 inline-flex flex-col items-start gap-[4px]">
               <span>Brand Identity</span>
