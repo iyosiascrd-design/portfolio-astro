@@ -286,11 +286,11 @@ export default function YimajCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down in sync with the overlay lifting
+  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
-      gsap.to("[data-hero-img]", { scale: 1, duration: 2, ease: "power3.out" })
+      gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out" })
     }, heroRef)
     return () => ctx.revert()
   }, [heroReady])
@@ -363,7 +363,7 @@ export default function YimajCaseStudy() {
         <div className={`${CONTAINER} relative z-10`}>
           <div
             data-hero-meta
-            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[12px] lg:gap-x-[16px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
+            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
           >
             <span className="md:col-span-6 inline-flex flex-col items-start gap-[4px]">
               <span>Brand Identity</span>
@@ -378,8 +378,8 @@ export default function YimajCaseStudy() {
             </span>
           </div>
 
-          <div className="[container-type:inline-size] flex flex-col lg:flex-row justify-between lg:items-end w-full text-white pt-0 md:pt-[100px] lg:pt-[180px]">
-            <div className="max-w-[min(660px,46vw)] max-lg:max-w-none md:max-lg:max-w-[60vw] max-lg:mb-[48px]">
+          <div className="[container-type:inline-size] flex flex-col lg:grid lg:grid-cols-12 lg:gap-x-[20px] justify-between lg:items-end w-full text-white pt-0 md:pt-[100px] lg:pt-[180px]">
+            <div className="max-w-[min(660px,46vw)] max-lg:max-w-none lg:max-w-none lg:col-span-5 md:max-lg:max-w-[60vw] max-lg:mb-[48px]">
               <MaskRevealText
                 as="p"
                 active={ready}
@@ -396,8 +396,8 @@ export default function YimajCaseStudy() {
               as="h1"
               mode="words"
               active={ready}
-              delay={0}
-              className="CaseH1 uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap max-lg:tracking-[-0.02em] max-lg:text-[clamp(2.5rem,22cqw,7.5rem)]"
+              delay={0.25}
+              className="CaseH1 lg:col-start-7 lg:col-span-6 lg:justify-self-start lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap max-lg:tracking-[-0.02em] max-lg:text-[clamp(2.5rem,22cqw,7.5rem)]"
             >
               {HERO_TITLE}
             </MaskRevealText>
@@ -763,7 +763,7 @@ export default function YimajCaseStudy() {
                 <Fill src={ASSETS.bedroom} alt="Yimaj Heights bedroom render" />
               </div>
 
-              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[593/884] lg:col-start-8 lg:col-span-5 lg:justify-self-end lg:w-[98.505%]">
+              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[602/884] lg:col-start-8 lg:col-span-5">
                 <Fill src={ASSETS.kitchen} alt="Yimaj Heights kitchen and dining render" />
               </div>
             </div>

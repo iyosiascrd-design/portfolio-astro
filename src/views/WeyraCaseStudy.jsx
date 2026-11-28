@@ -9,7 +9,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger"
 
 import MaskRevealText from "../components/MaskRevealText"
 import LineMaskText from "../components/LineMaskText"
-import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
+import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
@@ -242,6 +242,7 @@ export default function WeyraCaseStudy() {
 
   const isMobile = useIsMobile()
   const ready = usePageReady()
+  const heroReady = usePageHeroReady()
   const pageTransition = usePageTransition()
 
   const rootRef = useRef(null)
@@ -324,10 +325,18 @@ export default function WeyraCaseStudy() {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
       gsap.to("[data-hero-meta]", { opacity: 1, duration: 0.9, delay: 0.6, ease: "power2.out" })
-      gsap.to("[data-hero-img]", { scale: 1, duration: 2, ease: "power3.out" })
     }, heroRef)
     return () => ctx.revert()
   }, [ready])
+
+  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
+  useEffect(() => {
+    if (!heroReady || prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out" })
+    }, heroRef)
+    return () => ctx.revert()
+  }, [heroReady])
 
   // Refresh ScrollTrigger when page settles or mobile/desktop layout switches
   useEffect(() => {
@@ -383,7 +392,7 @@ export default function WeyraCaseStudy() {
 
         <div
           data-hero-meta
-          className="absolute inset-x-[var(--page-pad)] top-[22.3%] z-10 flex justify-between md:relative md:inset-x-auto md:top-auto md:grid md:grid-cols-12 md:max-lg:gap-x-[12px] lg:gap-x-[16px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
+          className="absolute inset-x-[var(--page-pad)] top-[22.3%] z-10 flex justify-between md:relative md:inset-x-auto md:top-auto md:w-full md:max-w-[1680px] md:mx-auto md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
         >
           <span className="md:col-span-6">Brand Identity</span>
           <span className="max-md:hidden md:col-start-7 md:col-span-3">Completed 2023</span>
@@ -405,8 +414,8 @@ export default function WeyraCaseStudy() {
           </span>
         </div>
 
-        <div className="relative z-10 flex flex-col md:flex-row justify-between md:items-end w-full text-white pt-0 md:pt-[100px] lg:pt-[180px]">
-          <div className="max-w-[min(660px,46vw)] max-md:max-w-none md:max-lg:max-w-[50vw] max-md:mb-[64px]">
+        <div className="relative z-10 flex flex-col md:flex-row lg:grid lg:grid-cols-12 lg:gap-x-[20px] justify-between md:items-end w-full max-w-[1680px] mx-auto text-white pt-0 md:pt-[100px] lg:pt-[180px]">
+          <div className="max-w-[min(660px,46vw)] max-md:max-w-none md:max-lg:max-w-[50vw] lg:max-w-none lg:col-span-5 max-md:mb-[64px]">
             <MaskRevealText
               as="span"
               active={ready}
@@ -432,8 +441,8 @@ export default function WeyraCaseStudy() {
             as="h1"
             mode="words"
             active={ready}
-            delay={1.5}
-            className="CaseH1 uppercase !leading-[1.1] -my-[0.125em]"
+            delay={0.25}
+            className="CaseH1 lg:col-start-7 lg:col-span-6 lg:justify-self-start lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em]"
           >
             Weyra
           </MaskRevealText>
@@ -538,7 +547,7 @@ export default function WeyraCaseStudy() {
             </LineMaskText>
 
             <div className={`${FLOW_GRID} lg:items-start`}>
-              <div className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[19px] lg:col-start-1 lg:col-span-6 items-start">
+              <div className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:col-start-1 lg:col-span-6 items-start">
                 <div className="flex flex-col gap-[24px] max-md:order-2 lg:gap-[32px]">
                   <div className="relative w-full aspect-[348/491] max-md:aspect-[4/5] overflow-hidden">
                     <Fill src={ASSETS.clothing} alt="Weyra branded clothing" parallax={false} className="bg-[#e1efdc]" imgClassName="object-top" />
@@ -554,13 +563,12 @@ export default function WeyraCaseStudy() {
 
               <div className="max-md:order-1 md:col-span-2 lg:col-start-7 lg:col-span-6 flex justify-center lg:justify-start">
                 <InViewGif
-                  fit="contain"
                   src={ASSETS.color}
                   alt="Weyra colour palette"
                   videoSrcs={VIDEO_SRCS}
                   releasedCount={releasedCount}
                   videoGateEnabled={videoGateEnabled}
-                  className="bg-transparent w-full aspect-[602/581] max-md:w-full max-md:max-w-[408px]"
+                  className="bg-transparent w-full aspect-[1436/1401] max-md:w-full max-md:max-w-[408px]"
                 />
               </div>
             </div>

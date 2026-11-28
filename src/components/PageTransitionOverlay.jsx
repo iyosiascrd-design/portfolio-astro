@@ -69,6 +69,13 @@ export function announcePreloadDone() {
     if (typeof window !== "undefined") window.dispatchEvent(new Event(PRELOAD_DONE_EVENT))
 }
 
+// Preloader -> provider: the page slide-up / mask wipe is starting NOW. Flips heroReady only,
+// so the hero image scales in with the slide instead of waiting for contentDelay.
+const PRELOAD_HERO_EVENT = "iyosias:preload-hero-start"
+export function announcePreloadHeroStart() {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(PRELOAD_HERO_EVENT))
+}
+
 // Header -> provider handoff: the page has landed on its target section and its layout is
 // stable, so the overlay can reveal without the visitor ever seeing a scroll correction.
 const PAGE_LANDED_EVENT = "iyosias:page-landed"
@@ -264,13 +271,16 @@ export function PageTransitionProvider({ children }) {
             setReady(true)
             setHeroReady(true)
         }
+        const heroGo = () => setHeroReady(true)
         window.addEventListener(PRELOAD_DONE_EVENT, done)
+        window.addEventListener(PRELOAD_HERO_EVENT, heroGo)
         const noPreloader = setTimeout(() => {
             if (!document.querySelector("[data-preloader]")) done()
         }, 800)
         const cap = setTimeout(done, 12000)
         return () => {
             window.removeEventListener(PRELOAD_DONE_EVENT, done)
+            window.removeEventListener(PRELOAD_HERO_EVENT, heroGo)
             clearTimeout(noPreloader)
             clearTimeout(cap)
         }

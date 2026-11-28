@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import gsap from "gsap"
-import { usePageTransition, shouldPreload, announcePreloadDone, PRELOAD_KEY } from "./PageTransitionOverlay"
+import { usePageTransition, shouldPreload, announcePreloadDone, announcePreloadHeroStart, PRELOAD_KEY } from "./PageTransitionOverlay"
 
 const P = {
     minWait: 1.2, // s: minimum time the preloader stays up
@@ -271,6 +271,10 @@ export default function Preloader() {
 
                 exitTl.to(s, { bot: 100, duration: P.reveal, ease: P.revealEase }, revealAt)
                 exitTl.to(s, { y: 0, duration: P.reveal + P.pageExtra, ease: P.pageEase }, revealAt)
+
+                // Hero image scale-in starts with the page slide-up / mask wipe (same moment).
+                // Fires a hair early to cover the React commit before the page's GSAP tween exists.
+                exitTl.add(() => announcePreloadHeroStart(), Math.max(0, revealAt - 0.03))
 
                 exitTl.add(() => {
                     finishPreload?.()

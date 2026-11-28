@@ -291,11 +291,11 @@ export default function ZhongshanCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down in sync with the overlay lifting
+  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
-      gsap.to("[data-hero-img]", { scale: 1, duration: 2, ease: "power3.out" })
+      gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out" })
     }, heroRef)
     return () => ctx.revert()
   }, [heroReady])
@@ -371,7 +371,7 @@ export default function ZhongshanCaseStudy() {
         <div className={`${CONTAINER} relative z-10`}>
           <div
             data-hero-meta
-            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[12px] lg:gap-x-[16px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
+            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
           >
             <span className="md:col-span-6 inline-flex flex-col items-start gap-[4px]">
               <span>Brand Identity</span>
@@ -386,8 +386,8 @@ export default function ZhongshanCaseStudy() {
             </span>
           </div>
 
-          <div className="[container-type:inline-size] flex flex-col lg:flex-row justify-between lg:items-end w-full min-w-0 text-white pt-0 md:pt-[100px] lg:pt-[180px]">
-            <div className="max-w-[min(660px,46vw)] max-lg:max-w-none md:max-lg:max-w-[60vw] max-lg:mb-[48px]">
+          <div className="[container-type:inline-size] flex flex-col lg:grid lg:grid-cols-12 lg:gap-x-[20px] justify-between lg:items-end w-full min-w-0 text-white pt-0 md:pt-[100px] lg:pt-[180px]">
+            <div className="max-w-[min(660px,46vw)] max-lg:max-w-none lg:max-w-none lg:col-span-5 md:max-lg:max-w-[60vw] max-lg:mb-[48px]">
               <MaskRevealText
                 as="p"
                 active={ready}
@@ -404,8 +404,8 @@ export default function ZhongshanCaseStudy() {
               as="h1"
               mode="words"
               active={ready}
-              delay={0}
-              className="CaseH1 uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap w-full max-w-full !tracking-[-0.03em] !text-[14.6cqw] lg:!text-[116px]"
+              delay={0.25}
+              className="CaseH1 lg:col-start-7 lg:col-span-6 lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap w-full max-w-full !tracking-[-0.03em] !text-[14.6cqw] lg:!text-[116px]"
             >
               {HERO_TITLE}
             </MaskRevealText>
@@ -520,7 +520,7 @@ export default function ZhongshanCaseStudy() {
 
             <div className={`${FLOW_GRID} lg:items-start`}>
               <div
-                className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[19px] lg:col-start-1 lg:col-span-6 items-start"
+                className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:col-start-1 lg:col-span-6 items-start"
               >
                 <div className="flex flex-col gap-[24px] max-md:order-2 lg:gap-[32px]">
                   <div className="relative w-full aspect-[348/491] max-md:aspect-[4/5] overflow-hidden">
@@ -619,7 +619,7 @@ export default function ZhongshanCaseStudy() {
                 <Fill src={ASSETS.construction} alt="Construction hoarding with interior renders" />
               </div>
 
-              <div className="relative w-full aspect-[3/4] max-md:aspect-[320/418] md:aspect-[602/452] lg:self-end lg:col-start-1 lg:col-span-5 overflow-hidden">
+              <div className="relative w-full aspect-[3/4] max-md:aspect-[320/418] md:aspect-[602/452] lg:self-start lg:col-start-1 lg:col-span-5 overflow-hidden">
                 <Fill src={ASSETS.boxes} alt="Branded boxes in a warehouse" />
               </div>
 
@@ -701,11 +701,11 @@ export default function ZhongshanCaseStudy() {
             className="block w-full pt-0 max-md:mt-[12px] lg:pb-[20px] lg:flex lg:flex-col"
           >
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start">
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-2 md:order-2 lg:aspect-[726/962] lg:col-start-1 lg:col-span-6 overflow-hidden">
+              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-2 md:order-2 lg:order-none lg:aspect-[726/962] lg:col-start-1 lg:col-span-6 overflow-hidden">
                 <Fill src={ASSETS.kitchen} alt="Kitchen render" />
               </div>
 
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-1 md:order-1 lg:aspect-[723/633] lg:col-start-7 lg:col-span-6 overflow-hidden">
+              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-1 md:order-1 lg:order-none lg:aspect-[723/633] lg:col-start-7 lg:col-span-6 overflow-hidden">
                 <Fill src={ASSETS.bathroom} alt="Bathroom render" />
               </div>
             </div>
