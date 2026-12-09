@@ -341,7 +341,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     } catch (e) {
       return // no WebGL: the section simply shows its text
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 1024 ? 1.5 : 2))
     renderer.setClearColor(0x000000, 0)
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block"
     host.appendChild(renderer.domElement)
@@ -912,7 +912,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     <>
     <section
       ref={rootRef}
-      id="services"
       style={{ "--svc-row-h": "clamp(52px, 5.9svh, 86px)" }}
       className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 bg-black text-[#cfcfcf] overflow-hidden"
     >
@@ -996,7 +995,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 <span
                   ref={(el) => (titleRefs.current[index] = el)}
                   style={{ display: "inline-block", transformOrigin: "0% 50%" }}
-                  className={`H2 !normal-case !text-[clamp(26px,2.7vw,40px)] !leading-none ${tone} whitespace-nowrap will-change-transform transition-colors duration-300`}
+                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[clamp(26px,2.7vw,40px)] !leading-none ${tone} whitespace-nowrap will-change-transform transition-colors duration-300`}
                 >
                   {service.title}
                 </span>

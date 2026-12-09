@@ -39,23 +39,6 @@
   font-display: swap;
 }
 
-/* Heading Fonts */
-@font-face {
-  font-family: 'Borscha';
-  src: url('/fonts/borscha.ttf') format('truetype');
-  font-weight: 100 900; 
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Borscha';
-  src: url('/fonts/Borscha-SemiBold.ttf') format('truetype');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* ============================================================
    TOKENS
    Heading scale (H1 → H6), ratio ≈ 1.2–1.25 on desktop, ≈ 1.15–1.2 on mobile:
@@ -68,10 +51,10 @@
    UI text:        14 (Nav) / 12 (Label)
    ============================================================ */
 :root {
-  /* Strictly enforce BDO Grotesk for body, Borscha for all headings */
+  /* BDO Grotesk is the only typeface: body and headings */
   --font-body: 'BDO Grotesk', 'Helvetica Neue', Arial, sans-serif;
-  --font-heading: 'Borscha', 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Borscha', 'Helvetica Neue', Arial, sans-serif; 
+  --font-heading: var(--font-body);
+  --font-display: var(--font-body);
 
   /* Page horizontal padding: 16px default (Mobile) */
   --page-pad: 16px;
@@ -257,7 +240,7 @@ img {
    TYPE CLASSES
    ============================================================ */
 
-/* Headings: Borscha */
+/* Headings: BDO Grotesk */
 .H1 {
   font-family: var(--font-heading);
   font-size: var(--type-h1-size);
@@ -372,7 +355,7 @@ img {
   font-weight: 400;
 }
 
-/* Case Study Classes: Borscha for headings, BDO Grotesk for body/labels */
+/* Case Study Classes: BDO Grotesk throughout */
 .CaseH1 {
   font-family: var(--font-display);
   font-size: var(--type-case-h1-size);

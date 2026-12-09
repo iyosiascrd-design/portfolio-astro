@@ -40,7 +40,7 @@ import { prefetchHero, heroSlugFor, warmAllHeroes } from "../lib/heroPrefetch.js
 
 import MaskRevealText from "../components/MaskRevealText"
 import ServiceImageStage from "../components/ServiceImageStage"
-import ServicesWall from "../components/ServicesWall"
+import ServicesWall from "../components/ServicesWallLazy"
 import ScrollFillGroup from "../components/ScrollFillGroup"
 import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
 
