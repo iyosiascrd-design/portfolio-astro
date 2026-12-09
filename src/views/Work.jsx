@@ -1,6 +1,6 @@
 // src/pages/Work.jsx
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, memo } from "react"
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, memo } from "react"
 import { Link, useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
 
@@ -29,54 +29,54 @@ const SERVICE_TAGS = {
   "3D Visual": { tag: "3D Visuals" },
 }
 
-const AVAILABILITY_TEXT = "Available for opportunities" 
+const AVAILABILITY_TEXT = "Available for opportunities"
 const TIME_ZONE = "Africa/Addis_Ababa"
 const TIME_ABBR = "EAT"
 const TIME_PLACE = "Addis Ababa"
 
-const IMAGE_W = 800 
+const IMAGE_W = 800
 const IMAGE_H = 1000
 const IMAGE_SIZES = "(min-width: 768px) 46vw, 100vw"
 const USE_RESPONSIVE_IMAGES = false
 const IMAGE_WIDTHS = [640, 960, 1280, 1600, 1920]
 const srcSetFor = (src, ext) =>
   IMAGE_WIDTHS.map((w) => `${src.replace(/\.[^.]+$/, "")}-${w}.${ext} ${w}w`).join(", ")
-const IMAGE_WAIT_MAX = 1500 
+const IMAGE_WAIT_MAX = 1500
 
-const DECELERATION_RATE = 0.994 
-const SNAP_RESPONSE = 0.38 
-const REDUCED_SNAP_RESPONSE = 0.25 
-const CATCH_SMOOTH = 0.04 
-const SLACK_RATE = 18 
-const VELOCITY_WINDOW = 60 
-const FLICK_MIN = 250 
-const GLIDE_SMOOTH = 0.3 
+const DECELERATION_RATE = 0.994
+const SNAP_RESPONSE = 0.38
+const REDUCED_SNAP_RESPONSE = 0.25
+const CATCH_SMOOTH = 0.04
+const SLACK_RATE = 18
+const VELOCITY_WINDOW = 60
+const FLICK_MIN = 250
+const GLIDE_SMOOTH = 0.3
 const REDUCED_GLIDE_SMOOTH = 0.14
-const MAX_THROW = 5 
-const FLICK_GAIN = 0.7 
-const FLICK_FAST = 3000 
-const MAX_FLICK_SMOOTH = 0.7 
-const STACK_SCALE = 0.15 
-const SHADE_MAX = 0.4 
-const WHEEL_SNAP_DELAY = 90 
-const INTRO_DELAY = 250 
-const INTRO_DURATION = 1100 
-const INTRO_STAGGER = 130 
-const INTRO_EASE = "cubic-bezier(0.16, 1, 0.3, 1)" 
+const MAX_THROW = 5
+const FLICK_GAIN = 0.7
+const FLICK_FAST = 3000
+const MAX_FLICK_SMOOTH = 0.7
+const STACK_SCALE = 0.15
+const SHADE_MAX = 0.4
+const WHEEL_SNAP_DELAY = 90
+const INTRO_DELAY = 250
+const INTRO_DURATION = 1100
+const INTRO_STAGGER = 130
+const INTRO_EASE = "cubic-bezier(0.16, 1, 0.3, 1)"
 const USE_INTRO_SLIDE = true
-const SNAP = true 
-const DRAG_THRESHOLD = 5 
+const SNAP = true
+const DRAG_THRESHOLD = 5
 const USE_AUTO_SCROLL = false
-const AUTO_SPEED = 0.1 
-const AUTO_SMOOTH = 0.6 
-const HOVER_RESUME_DELAY = 800 
-const AUTO_RESUME_DELAY = 3000 
+const AUTO_SPEED = 0.1
+const AUTO_SMOOTH = 0.6
+const HOVER_RESUME_DELAY = 800
+const AUTO_RESUME_DELAY = 3000
 
-const TITLE_GAP = 80 
-const LABELS_H = 48 
-const TITLE_RATIO = 0.293 
-const CARD_ASPECT = 1.25 
-const FIT = CARD_ASPECT + 0.8 * TITLE_RATIO 
+const TITLE_GAP = 80
+const LABELS_H = 48
+const TITLE_RATIO = 0.293
+const CARD_ASPECT = 1.25
+const FIT = CARD_ASPECT + 0.8 * TITLE_RATIO
 const MIN_CARD_W = 200
 const LEFT_COL_RATIO = 30 / 31.4
 const CARDS_LEFT_RATIO = 34.2 / 31.4
@@ -103,9 +103,9 @@ const TITLE_STYLE = {
 const LEFT_TEXT_VARS = { "--type-caption-size": "20px" }
 const CARD_RADIUS = "0px"
 
-const NOOP = () => {} 
-const CAROUSEL_QUERY = "(min-width: 768px)" 
-const PHONE_QUERY = "(max-width: 767px)" 
+const NOOP = () => {}
+const CAROUSEL_QUERY = "(min-width: 768px)"
+const PHONE_QUERY = "(max-width: 767px)"
 
 function useMediaQuery(query) {
   const subscribe = useCallback(
@@ -137,7 +137,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
   hour12: false,
 })
 
-const SERVICE_SHIFT = 8 
+const SERVICE_SHIFT = 8
 const SERVICE_ACTIVE_COLOR = "#000000"
 
 function ServiceItem({ label, active, onSelect }) {
@@ -239,71 +239,75 @@ function Availability() {
   )
 }
 
-// MEMOIZED CARD COMPONENT to prevent heavy re-renders during interactions
-const MemoizedCarouselCard = memo(React.forwardRef(({ card, index, canonical, eager, high, pageReady, triggerTransition, navigate, draggedRef }, ref) => {
-  const project = WORK_PROJECTS.find((p) => p.slug === card.match || p.id === card.match)
-  const imgSrc = card.image || project?.image
+const MemoizedCarouselCard = memo(
+  React.forwardRef(({ card, canonical, eager, high, triggerTransition, navigate, draggedRef }, ref) => {
+    const project = WORK_PROJECTS.find((p) => p.slug === card.match || p.id === card.match)
+    const imgSrc = project?.image || card.image
 
-  const img = (
-    <img
-      src={imgSrc}
-      alt={canonical ? card.alt || card.name : ""}
-      width={IMAGE_W}
-      height={IMAGE_H}
-      sizes={IMAGE_SIZES}
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
-      fetchPriority={high ? "high" : "auto"}
-      className="h-full w-full object-cover"
-      draggable={false}
-    />
-  )
+    const img = (
+      <img
+        src={imgSrc}
+        alt={canonical ? card.alt || card.name : ""}
+        width={IMAGE_W}
+        height={IMAGE_H}
+        sizes={IMAGE_SIZES}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={high ? "high" : "auto"}
+        className="h-full w-full object-cover"
+        draggable={false}
+      />
+    )
 
-  return (
-    <Link
-      to={card.to}
-      onClick={(e) => {
-        if (draggedRef.current) return 
-        e.preventDefault()
-        if (triggerTransition) triggerTransition(card.to)
-        else navigate(card.to)
-      }}
-      ref={ref}
-      aria-hidden={canonical ? undefined : true}
-      tabIndex={canonical ? undefined : -1}
-      className={`block shrink-0 md:[contain:layout] md:w-[var(--card-w)] ${canonical ? "md:will-change-transform" : ""}`}
-      style={{ transformOrigin: "left center" }}
-      draggable={false}
-    >
-      <div className="card-inner" style={!pageReady ? { opacity: 0 } : {}}>
-        <div
-          className="relative aspect-[4/5] w-full overflow-hidden bg-[var(--bg-surface-light)]"
-          style={{ borderRadius: CARD_RADIUS, isolation: "isolate", transform: "translateZ(0)" }}
-        >
-          {imgSrc &&
-            (USE_RESPONSIVE_IMAGES ? (
-              <picture>
-                <source type="image/avif" srcSet={srcSetFor(imgSrc, "avif")} sizes={IMAGE_SIZES} />
-                <source type="image/webp" srcSet={srcSetFor(imgSrc, "webp")} sizes={IMAGE_SIZES} />
-                {img}
-              </picture>
-            ) : (
-              img
-            ))}
-          <div className="card-shade pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent to-black opacity-0" />
+    return (
+      <Link
+        to={card.to}
+        onClick={(e) => {
+          if (draggedRef.current) {
+            e.preventDefault()
+            return
+          }
+          e.preventDefault()
+          if (triggerTransition) triggerTransition(card.to)
+          else navigate(card.to)
+        }}
+        ref={ref}
+        aria-hidden={canonical ? undefined : true}
+        tabIndex={canonical ? undefined : -1}
+        className={`block shrink-0 md:[contain:layout] md:w-[var(--card-w)] ${canonical ? "md:will-change-transform" : ""}`}
+        style={{ transformOrigin: "left center" }}
+        draggable={false}
+      >
+        <div className="card-inner">
+          <div
+            className="relative aspect-[4/5] w-full overflow-hidden bg-[var(--bg-surface-light)]"
+            style={{ borderRadius: CARD_RADIUS, isolation: "isolate", transform: "translateZ(0)" }}
+          >
+            {imgSrc &&
+              (USE_RESPONSIVE_IMAGES ? (
+                <picture>
+                  <source type="image/avif" srcSet={srcSetFor(imgSrc, "avif")} sizes={IMAGE_SIZES} />
+                  <source type="image/webp" srcSet={srcSetFor(imgSrc, "webp")} sizes={IMAGE_SIZES} />
+                  {img}
+                </picture>
+              ) : (
+                img
+              ))}
+            <div className="card-shade pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent to-black opacity-0" />
+          </div>
+          <div className="card-meta mt-3 flex items-start justify-between gap-4 text-black">
+            <h3 className="Caption !text-[14px] uppercase !font-medium leading-[1.2]">{card.name}</h3>
+            <ul className="Caption !text-[14px] uppercase !font-medium leading-[1.2] text-right [&>li+li]:mt-[2px]">
+              {card.tags.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div className="card-meta mt-3 flex items-start justify-between gap-4 text-black">
-          <h3 className="Caption !text-[14px] uppercase !font-medium leading-[1.2]">{card.name}</h3>
-          <ul className="Caption !text-[14px] uppercase !font-medium leading-[1.2] text-right [&>li+li]:mt-[2px]">
-            {card.tags.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </Link>
-  )
-}))
+      </Link>
+    )
+  })
+)
 
 export default function Work() {
   const outletCtx = useOutletContext()
@@ -315,7 +319,13 @@ export default function Work() {
   const layoutVars = useMemo(() => buildLayoutVars(isPortraitTablet), [isPortraitTablet])
 
   const pageReady = usePageReady()
-  const transitionCtx = usePageTransition()
+  // The carousel is now set up (and its cards hidden) as soon as the page
+  // mounts, still under the white mask. Only the intro *animation* waits for
+  // pageReady, via these two refs.
+  const pageReadyRef = useRef(pageReady)
+  pageReadyRef.current = pageReady
+  const introRef = useRef(null)
+const transitionCtx = usePageTransition()
   const triggerTransition = transitionCtx?.triggerTransition
 
   const viewportRef = useRef(null)
@@ -327,7 +337,7 @@ export default function Work() {
   const lastServiceRef = useRef({ tag: null, idx: -1 })
   const [activeService, setActiveService] = useState(null)
   const ctxRef = useRef(outletCtx)
-  
+
   useEffect(() => {
     ctxRef.current = outletCtx
   })
@@ -340,11 +350,12 @@ export default function Work() {
     if (ctx?.heroFade) ctx.heroFade.set(1)
   }, [])
 
-  useEffect(() => {
+  // useLayoutEffect: cards must be hidden before the browser paints, otherwise
+  // they flash visible under the revealing mask, vanish, then slide in.
+  useLayoutEffect(() => {
     const viewport = viewportRef.current
     const track = trackRef.current
     if (!isCarousel || !viewport || !track) return
-    if (!pageReady) return 
 
     const cards = cardRefs.current.slice(0, LOOPED_CARDS.length)
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -353,26 +364,26 @@ export default function Work() {
     const stackScale = reduceMotion ? 0 : STACK_SCALE
     const dpr = window.devicePixelRatio || 1
 
-    let x = 0 
-    let v = 0 
-    let target = 0 
+    let x = 0
+    let v = 0
+    let target = 0
     let raf = 0
     let lastFrame = 0
     let dragging = false
     let activePointer = null
     let startX = 0
     let startTarget = 0
-    let step = 0 
+    let step = 0
     let cancelled = false
     let wheelTimer = 0
     const settleWaiters = []
 
-    let settleSmooth = glideSmooth 
-    let wheelActive = false 
-    let autoDrift = false 
-    let slack = 0 
-    let travel = 0 
-    const samples = [] 
+    let settleSmooth = glideSmooth
+    let wheelActive = false
+    let autoDrift = false
+    let slack = 0
+    let travel = 0
+    const samples = []
 
     const parts = cards.map((card) =>
       card
@@ -381,7 +392,7 @@ export default function Work() {
             inner: card.querySelector(".card-inner"),
             meta: card.querySelector(".card-meta"),
             shade: card.querySelector(".card-shade"),
-            last: -1, 
+            last: -1,
           }
         : null
     )
@@ -405,7 +416,10 @@ export default function Work() {
         p.card.style.visibility = ""
         p.card.style.opacity = ""
         p.card.style.transition = ""
-        if (p.inner) p.inner.style.opacity = ""
+        if (p.inner) {
+          p.inner.style.opacity = ""
+          p.inner.style.transform = ""
+        }
         if (p.shade) p.shade.style.opacity = ""
         if (p.meta) p.meta.style.opacity = ""
         p.last = -1
@@ -432,7 +446,7 @@ export default function Work() {
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i]
         if (!p) continue
-        const left = i * step + x 
+        const left = i * step + x
 
         if (left > -0.5) {
           if (p.last !== 0) {
@@ -484,11 +498,14 @@ export default function Work() {
 
       if (tracking) {
         if (wheelActive) pushSample()
-        if (slack === 0) { raf = 0; return } 
+        if (slack === 0) {
+          raf = 0
+          return
+        }
       } else if (Math.abs(target - x) < 0.05 && Math.abs(v) < 0.5) {
         x = target
         v = 0
-        paint(true) 
+        paint(true)
         raf = 0
         settleWaiters.splice(0).forEach((resolve) => resolve())
         return
@@ -508,7 +525,7 @@ export default function Work() {
         else settleWaiters.push(resolve)
       })
 
-    let autoEnabled = false 
+    let autoEnabled = false
     let hovering = false
     let inView = true
     let resumeTimer = 0
@@ -523,13 +540,13 @@ export default function Work() {
       !hovering &&
       inView &&
       !document.hidden &&
-      !viewport.querySelector(":focus-visible") 
+      !viewport.querySelector(":focus-visible")
 
     const startDrift = () => {
       if (autoDrift) return
       autoDrift = true
       settleSmooth = AUTO_SMOOTH
-      kick() 
+      kick()
     }
 
     const stopDrift = (snap) => {
@@ -578,21 +595,44 @@ export default function Work() {
 
     const timers = []
     const anims = []
-    let touched = false 
-    const behind = cards.slice(0, N)
-    const hideBehind = () => behind.forEach((c) => c && (c.style.opacity = "0"))
-    const showBehind = () =>
-      behind.forEach((c) => {
+    let touched = false
+    const visibleCards = cards.slice(N, N * 2)
+    const behindCards = cards.slice(0, N)
+
+    const setIntroHidden = () => {
+      behindCards.forEach((c) => {
+        if (!c) return
+        c.style.transition = "none"
+        c.style.opacity = "0"
+      })
+      visibleCards.forEach((c) => {
+        const inner = c?.querySelector(".card-inner")
+        if (!inner) return
+        inner.style.opacity = "0"
+        inner.style.transform = `translate3d(${step || 0}px, 0, 0)`
+      })
+    }
+
+    const clearIntroStyles = () => {
+      behindCards.forEach((c) => {
         if (!c) return
         c.style.transition = "opacity 300ms ease"
         c.style.opacity = ""
       })
+      visibleCards.forEach((c) => {
+        const inner = c?.querySelector(".card-inner")
+        if (!inner) return
+        inner.style.opacity = ""
+        inner.style.transform = ""
+      })
+    }
+
     const interrupt = () => {
       stopDrift(false)
       scheduleResume(AUTO_RESUME_DELAY)
       if (touched) return
       touched = true
-      showBehind()
+      clearIntroStyles()
     }
     const wait = (ms) => new Promise((resolve) => timers.push(setTimeout(resolve, ms)))
 
@@ -600,9 +640,9 @@ export default function Work() {
       samples.push({ p, t })
       while (samples.length > 2 && t - samples[0].t > VELOCITY_WINDOW * 2) samples.shift()
     }
-    
+
     const sampledVelocity = (endP = travel) => {
-      pushSample(endP) 
+      pushSample(endP)
       const now = performance.now()
       const recent = samples.filter((s) => now - s.t <= VELOCITY_WINDOW)
       if (recent.length < 2) return 0
@@ -611,7 +651,7 @@ export default function Work() {
       const dt = (b.t - a.t) / 1000
       return dt < 0.016 ? 0 : (b.p - a.p) / dt
     }
-    
+
     const releaseWith = (vel) => {
       const speed = clamp((Math.abs(vel) - FLICK_MIN) / (FLICK_FAST - FLICK_MIN), 0, 1)
       const throwDist = clamp(
@@ -652,7 +692,7 @@ export default function Work() {
         draggedRef.current = true
         try {
           viewport.setPointerCapture(e.pointerId)
-        } catch { }
+        } catch {}
         startX = e.clientX
         startTarget = x
         target = x
@@ -663,7 +703,7 @@ export default function Work() {
       const evs = e.getCoalescedEvents?.() ?? [e]
       for (const ce of evs) pushSample(ce.clientX, ce.timeStamp)
 
-      target = startTarget + (e.clientX - startX) 
+      target = startTarget + (e.clientX - startX)
       kick()
     }
 
@@ -676,14 +716,14 @@ export default function Work() {
     function onPointerUp(e) {
       if (!dragging || e.pointerId !== activePointer) return
       const wasDrag = draggedRef.current
-      const vel = wasDrag ? sampledVelocity(e.clientX) : 0 
+      const vel = wasDrag ? sampledVelocity(e.clientX) : 0
       dragging = false
       scheduleResume(AUTO_RESUME_DELAY)
       endDrag()
       viewport.removeAttribute("data-dragging")
       try {
         viewport.releasePointerCapture(e.pointerId)
-      } catch { }
+      } catch {}
 
       if (wasDrag) {
         releaseWith(vel)
@@ -693,9 +733,9 @@ export default function Work() {
         kick()
       }
 
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         draggedRef.current = false
-      }, 0)
+      })
     }
 
     const onPointerDown = (e) => {
@@ -707,7 +747,7 @@ export default function Work() {
       clearTimeout(wheelTimer)
       activePointer = e.pointerId
       startX = e.clientX
-      target = x 
+      target = x
       startTarget = target
       slack = 0
       viewport.setAttribute("data-dragging", "true")
@@ -726,8 +766,8 @@ export default function Work() {
     const onWheel = (e) => {
       if (dragging) return
       const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX
-      if (Math.abs(dx) <= Math.abs(e.deltaY)) return 
-      e.preventDefault() 
+      if (Math.abs(dx) <= Math.abs(e.deltaY)) return
+      e.preventDefault()
       interrupt()
       if (!wheelActive) {
         wheelActive = true
@@ -760,7 +800,7 @@ export default function Work() {
 
     const onFocusIn = (e) => {
       viewport.scrollLeft = 0
-      if (!step || !e.target.matches?.(":focus-visible")) return 
+      if (!step || !e.target.matches?.(":focus-visible")) return
       const idx = cards.indexOf(e.target.closest("a"))
       if (idx < 0) return
       interrupt()
@@ -773,7 +813,7 @@ export default function Work() {
       if (!step) return
       interrupt()
       const setWidth = step * N
-      const base = -(N + k) * step 
+      const base = -(N + k) * step
       target = base + Math.round((target - base) / setWidth) * setWidth
       settleSmooth = glideSmooth
       kick()
@@ -781,6 +821,8 @@ export default function Work() {
 
     measure()
     paint()
+    if (!reduceMotion) setIntroHidden()
+
     const ro = new ResizeObserver(() => {
       const prev = step
       measure()
@@ -810,23 +852,21 @@ export default function Work() {
         wait(IMAGE_WAIT_MAX),
       ])
 
-    const runIntro = async () => {
-      const visible = cards.slice(N, N * 2)
-      hideBehind()
-      visible.forEach((c) => {
-        const inner = c?.querySelector(".card-inner")
-        if (inner) inner.style.opacity = "0"
-      })
+    // Start decoding now (under the mask) instead of when the intro begins.
+    const decoded = reduceMotion ? null : decodeImages(visibleCards.map((c) => c?.querySelector("img")))
 
-      await decodeImages(visible.map((c) => c?.querySelector("img")))
+    const runIntro = async () => {
+      setIntroHidden()
+      await decoded
       if (cancelled) return
 
-      const dist = step 
-      const landed = visible.map((card, i) => {
+      const dist = step
+      const landed = visibleCards.map((card, i) => {
         const inner = card?.querySelector(".card-inner")
         if (!inner) return Promise.resolve()
         if (!inner.animate) {
           inner.style.opacity = ""
+          inner.style.transform = ""
           return Promise.resolve()
         }
         const anim = inner.animate(
@@ -838,21 +878,22 @@ export default function Work() {
             duration: INTRO_DURATION,
             delay: INTRO_DELAY + i * INTRO_STAGGER,
             easing: INTRO_EASE,
-            fill: "both", 
+            fill: "both",
           }
         )
         anims.push(anim)
         return anim.finished
           .then(() => {
             inner.style.opacity = ""
+            inner.style.transform = ""
             anim.cancel()
           })
-          .catch(() => {}) 
+          .catch(() => {})
       })
 
       await Promise.all(landed)
       if (cancelled) return
-      if (touched || dragging) return showBehind()
+      if (touched || dragging) return clearIntroStyles()
 
       if (USE_INTRO_SLIDE && step) {
         target = Math.round(target / step) * step - step
@@ -860,15 +901,20 @@ export default function Work() {
         kick()
         await whenSettled()
       }
-      if (!cancelled) showBehind()
+      if (!cancelled) clearIntroStyles()
     }
 
-    if (!reduceMotion) {
+    let introStarted = false
+    const startIntro = () => {
+      if (introStarted || cancelled || reduceMotion) return
+      introStarted = true
       runIntro().finally(() => {
         autoEnabled = USE_AUTO_SCROLL
         if (USE_AUTO_SCROLL) scheduleResume(HOVER_RESUME_DELAY)
       })
     }
+    introRef.current = startIntro
+    if (pageReadyRef.current) startIntro()
 
     return () => {
       cancelled = true
@@ -889,9 +935,14 @@ export default function Work() {
       viewport.removeEventListener("keydown", onKeyDown)
       viewport.removeEventListener("focusin", onFocusIn)
       slideRef.current = null
+      introRef.current = null
       resetStyles()
     }
-  }, [isCarousel, pageReady])
+  }, [isCarousel])
+
+  useEffect(() => {
+    if (pageReady) introRef.current?.()
+  }, [pageReady])
 
   const handleServiceClick = (service) => {
     setActiveService(service)
@@ -945,50 +996,54 @@ export default function Work() {
 
       {isPhone && (
         <div className="pt-6">
-          <FlipbookCarousel ref={flipRef} projects={FLIP_PROJECTS} onSelect={handleFlipSelect} bottomReserve={PHONE_FOOTER_H} />
+          <FlipbookCarousel
+            ref={flipRef}
+            projects={FLIP_PROJECTS}
+            onSelect={handleFlipSelect}
+            bottomReserve={PHONE_FOOTER_H}
+          />
         </div>
       )}
 
       {!isPhone && (
-      <div
-        ref={viewportRef}
-        role="region"
-        aria-roledescription={isCarousel ? "carousel" : undefined}
-        aria-label="Selected work"
-        className="px-[var(--page-pad)] pt-12 md:ml-[var(--cards-left)] md:cursor-grab md:touch-pan-y md:select-none md:overflow-hidden md:px-0 md:pt-[var(--work-top)] md:data-[dragging=true]:cursor-grabbing"
-      >
         <div
-          ref={trackRef}
-          className="flex flex-col gap-[var(--cs-gap)] md:will-change-transform md:flex-row md:pr-[var(--page-pad)]"
+          ref={viewportRef}
+          role="region"
+          aria-roledescription={isCarousel ? "carousel" : undefined}
+          aria-label="Selected work"
+          className="px-[var(--page-pad)] pt-12 md:ml-[var(--cards-left)] md:cursor-grab md:touch-pan-y md:select-none md:overflow-hidden md:px-0 md:pt-[var(--work-top)] md:data-[dragging=true]:cursor-grabbing"
         >
-          {renderedCards.map((card, index) => {
-            const canonical = !isCarousel || (index >= N && index < N * 2)
-            const eager = isCarousel ? canonical : index === 0
-            const high = isCarousel ? canonical && index < N + 2 : index === 0
+          <div
+            ref={trackRef}
+            className="flex flex-col gap-[var(--cs-gap)] md:will-change-transform md:flex-row md:pr-[var(--page-pad)]"
+          >
+            {renderedCards.map((card, index) => {
+              const canonical = !isCarousel || (index >= N && index < N * 2)
+              const eager = isCarousel ? canonical : index === 0
+              const high = isCarousel ? canonical && index < N + 2 : index === 0
 
-            return (
-              <MemoizedCarouselCard
-                key={`${card.name}-${index}`}
-                card={card}
-                index={index}
-                canonical={canonical}
-                eager={eager}
-                high={high}
-                pageReady={pageReady}
-                triggerTransition={triggerTransition}
-                navigate={navigate}
-                draggedRef={draggedRef}
-                ref={(el) => { cardRefs.current[index] = el }}
-              />
-            )
-          })}
+              return (
+                <MemoizedCarouselCard
+                  key={`${card.name}-${index}`}
+                  card={card}
+                  index={index}
+                  canonical={canonical}
+                  eager={eager}
+                  high={high}
+                  triggerTransition={triggerTransition}
+                  navigate={navigate}
+                  draggedRef={draggedRef}
+                  ref={(el) => {
+                    cardRefs.current[index] = el
+                  }}
+                />
+              )
+            })}
+          </div>
         </div>
-      </div>
       )}
 
-      <div
-        className="mt-auto flex flex-col gap-4 px-[var(--page-pad)] pb-[max(var(--page-pad),env(safe-area-inset-bottom))] pt-0 md:mt-0 md:absolute md:left-0 md:top-[var(--title-top)] md:h-[var(--title-h)] md:w-[var(--left-col-w)] md:justify-end md:pb-0 md:pt-0"
-      >
+      <div className="mt-auto flex flex-col gap-4 px-[var(--page-pad)] pb-[max(var(--page-pad),env(safe-area-inset-bottom))] pt-0 md:mt-0 md:absolute md:left-0 md:top-[var(--title-top)] md:h-[var(--title-h)] md:w-[var(--left-col-w)] md:justify-end md:pb-0 md:pt-0">
         <Availability />
       </div>
 
