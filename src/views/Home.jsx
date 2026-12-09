@@ -284,6 +284,7 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
 
   const wrapRef = useRef(null)
   const imgRefs = useRef([])
+  const touchedRef = useRef(false)
 
   useEffect(() => {
     wrapRef.current?.querySelectorAll("img").forEach((img) => {
@@ -301,6 +302,10 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
   }, [visible, sx, sy, x, y])
 
   useEffect(() => {
+    // Nothing is hovered on mount and the inline styles already hold the resting
+    // state, so skip the tweens until the first real hover (avoids 4 style reads at load)
+    if (hoveredIndex === null && !touchedRef.current) return
+    touchedRef.current = true
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     EXPERTISE_DATA.forEach((item, i) => {
       const el = imgRefs.current[i]
@@ -393,12 +398,17 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
   const [reveal, setReveal] = useState(null)
   const [hovered, setHovered] = useState(false)
   const hoverTimer = useRef(0)
+  const hoverTouched = useRef(false)
 
   useEffect(() => () => clearTimeout(hoverTimer.current), [])
 
   useEffect(() => {
     const el = liftRef.current
     if (!el) return
+    // A resting slide needs no tween. Without this, every slide runs gsap.to() on
+    // mount, and each call reads computed style (one forced reflow per slide).
+    if (!hovered && !hoverTouched.current) return
+    hoverTouched.current = true
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     gsap.to(el, {
       y: hovered ? -8 : 0,
@@ -415,6 +425,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
       const el = slideRef.current
       if (!el) return
       const rect = el.getBoundingClientRect()
+      const cardH = cardRef.current ? cardRef.current.offsetHeight : 0
       const vw = window.innerWidth || 1280
       const onScreen = rect.right > 0 && rect.left < vw
       if (!onScreen) {
@@ -425,6 +436,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
       setReveal({
         delay: TICKER_REVEAL.delay + column * TICKER_REVEAL.stagger,
         instant: false,
+        cardH,
       })
     })
     return () => cancelAnimationFrame(frame)
@@ -440,7 +452,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
     const from = String(TICKER_REVEAL.from)
     const cardFrom = `translateY(${from})`
     const captionFrom = from.trim().endsWith("%")
-      ? `translateY(${(card.offsetHeight * parseFloat(from)) / 100}px)`
+      ? `translateY(${((reveal.cardH || 0) * parseFloat(from)) / 100}px)`
       : cardFrom
 
     const targets = [{ el: card, from: cardFrom }]
@@ -1356,16 +1368,34 @@ export default function Home() {
     const clamp01 = gsap.utils.clamp(0, 1)
 
     let cards = []
+    const setters = new WeakMap() // one quickSetter per image, reused across re-measures
+    let alive = true
+    let measureRaf = 0
+
     const measure = () => {
       const slides = Array.from(track.children)
+
+      // Phase 1: READ everything (no writes in between, so layout is computed once)
       const padR = slides[0] ? parseFloat(getComputedStyle(slides[0]).paddingRight) || 0 : 0
-      cards = slides.map((slide) => {
+      const nodes = slides.map((slide) => {
         const el = slide.querySelector("[data-zoom-group]")
         const card = el?.querySelector("[data-zoom-card]")
         const img = el?.querySelector("[data-parallax]")
-        if (el && card) {
-          el.style.setProperty("--oy", `${card.offsetTop + card.offsetHeight / 2}px`)
+        let setImg = null
+        if (img) {
+          setImg = setters.get(img)
+          if (!setImg) {
+            setImg = gsap.quickSetter(img, "x", "px")
+            setters.set(img, setImg)
+          }
         }
+        const oy = el && card ? card.offsetTop + card.offsetHeight / 2 : null
+        return { slide, el, card, img, setImg, oy }
+      })
+
+      // Phase 2: WRITE
+      cards = nodes.map(({ slide, el, card, img, setImg, oy }) => {
+        if (el && oy !== null) el.style.setProperty("--oy", `${oy}px`)
         return {
           slide,
           el,
@@ -1373,7 +1403,7 @@ export default function Home() {
           img,
           pic: img ? img.querySelector("img") : null,
           padR,
-          setImg: img ? gsap.quickSetter(img, "x", "px") : null,
+          setImg,
           imgX: 0,
           dx: NaN,
           zs: NaN,
@@ -1382,14 +1412,22 @@ export default function Home() {
         }
       })
     }
+    // Observers and fonts.ready can fire several times in one frame: collapse them
+    const scheduleMeasure = () => {
+      if (measureRaf || !alive) return
+      measureRaf = requestAnimationFrame(() => {
+        measureRaf = 0
+        if (alive) measure()
+      })
+    }
     measure()
 
-    const mo = new MutationObserver(measure)
+    const mo = new MutationObserver(scheduleMeasure)
     mo.observe(track, { childList: true })
-    const ro = new ResizeObserver(measure)
+    const ro = new ResizeObserver(scheduleMeasure)
     ro.observe(viewport)
     ro.observe(track)
-    document.fonts?.ready?.then(measure)
+    document.fonts?.ready?.then(scheduleMeasure)
 
     const s = { amt: 0, rot: 0 }
     const dAmt = { v: 0 }
@@ -1525,6 +1563,8 @@ export default function Home() {
     gsap.ticker.add(onTick)
 
     return () => {
+      alive = false
+      if (measureRaf) cancelAnimationFrame(measureRaf)
       gsap.ticker.remove(onTick)
       mo.disconnect()
       ro.disconnect()
