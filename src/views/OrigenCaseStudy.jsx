@@ -146,7 +146,7 @@ function NearViewportVideoSlot({
   videoSrcs,
   releasedCount,
   enabled,
-  rootMargin = "500px 0px",
+  rootMargin = "1200px 0px",
   className = "",
   mediaClassName = "",
   imgClassName = undefined,
@@ -313,7 +313,7 @@ export default function OrigenCaseStudy() {
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
-    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 2200)
+    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 700)
     return () => clearTimeout(t)
   }, [heroReady])
 
@@ -336,7 +336,7 @@ export default function OrigenCaseStudy() {
   const renderVideoFill = (
     src,
     alt = "",
-    { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", rootMargin = "500px 0px" } = {}
+    { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", rootMargin = "1200px 0px" } = {}
   ) => (
     <NearViewportVideoSlot
       src={src}
@@ -425,7 +425,7 @@ export default function OrigenCaseStudy() {
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <Cell className={`aspect-[3/2] max-md:aspect-[4/3] ${FILL}`}>
               {renderVideoFill(ASSETS.beans, "", {
-                rootMargin: "650px 0px",
+                rootMargin: "1400px 0px",
                 mediaClassName: "!object-cover",
               })}
             </Cell>

@@ -121,7 +121,7 @@ function NearViewportVideoSlot({
   videoSrcs,
   releasedCount,
   enabled,
-  rootMargin = "500px 0px",
+  rootMargin = "1200px 0px",
   className = "",
   mediaClassName = "",
   mediaProps = undefined,
@@ -318,7 +318,7 @@ export default function WeyraCaseStudy() {
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
-    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 2200)
+    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 700)
     return () => clearTimeout(t)
   }, [heroReady])
 
@@ -339,7 +339,7 @@ export default function WeyraCaseStudy() {
   useCaseStudyReveal(rootRef)
   const releasedCount = useQueuedVideoIndices(VIDEO_SRCS, videoGateEnabled)
 
-  const renderVideoFill = (src, alt, { parallax = true, mediaClassName = "", rootMargin = "500px 0px" } = {}) => (
+  const renderVideoFill = (src, alt, { parallax = true, mediaClassName = "", rootMargin = "1200px 0px" } = {}) => (
     <NearViewportVideoSlot
       src={src}
       alt={alt}
@@ -450,7 +450,7 @@ export default function WeyraCaseStudy() {
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <Cell className={`aspect-[3/2] max-md:aspect-[5/4] ${FILL}`}>
               {renderVideoFill(ASSETS.stage, "Weyra logo on a stage wall", {
-                rootMargin: "650px 0px",
+                rootMargin: "1400px 0px",
                 mediaClassName: "!object-cover",
               })}
             </Cell>

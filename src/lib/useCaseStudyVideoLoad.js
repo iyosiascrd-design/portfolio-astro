@@ -1,7 +1,7 @@
 // src/lib/useCaseStudyVideoLoad.js
 import { useEffect, useState } from "react"
 
-export const VIDEO_RELEASE_GAP_MS = 700
+export const VIDEO_RELEASE_GAP_MS = 400
 
 /**
  * Releases videos one by one in page order at VIDEO_RELEASE_GAP_MS intervals
@@ -32,7 +32,7 @@ export function useQueuedVideoIndices(videoSrcs, enabled) {
       }
     }
 
-    timerId = setTimeout(step, 250)
+    timerId = setTimeout(step, 0)
     return () => clearTimeout(timerId)
   }, [enabled, videoSrcs])
 

@@ -163,7 +163,7 @@ function NearViewportVideoSlot({
   videoSrcs,
   releasedCount,
   enabled,
-  rootMargin = "500px 0px",
+  rootMargin = "1200px 0px",
   className = "",
   mediaClassName = "",
   imgClassName = undefined,
@@ -335,7 +335,7 @@ export default function YimajCaseStudy() {
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
-    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 2200)
+    const t = setTimeout(() => setIntroSettled(true), prefersReducedMotion() ? 0 : 700)
     return () => clearTimeout(t)
   }, [heroReady])
 
@@ -358,7 +358,7 @@ export default function YimajCaseStudy() {
   const renderVideoFill = (
     src,
     alt = "",
-    { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", mediaProps = undefined, rootMargin = "500px 0px" } = {}
+    { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", mediaProps = undefined, rootMargin = "1200px 0px" } = {}
   ) => (
     <NearViewportVideoSlot
       src={src}
@@ -451,7 +451,7 @@ export default function YimajCaseStudy() {
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <Cell className={`aspect-[1228/624] max-md:aspect-[653/562] ${FILL}`}>
               {renderVideoFill(ASSETS.logoAnimation, "Yimaj Heights logo animation", {
-                rootMargin: "650px 0px",
+                rootMargin: "1400px 0px",
                 // No parallax shift on mobile. The frame is taller there (4:5), so the video is
                 // cropped from the centre (the sign sits in the middle) instead of letterboxed.
                 parallax: !isMobile,
