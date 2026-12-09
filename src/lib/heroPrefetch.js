@@ -5,10 +5,10 @@
 // request is already finished (or well underway) when the case study mounts.
 
 const HEROES = {
-    weyra: "/weyra-hero.jpg",
-    origen: "/origen-hero.jpg",
-    yimaj: "/yimaj-hero.jpg",
-    zhongshan: "/zhongshan-house.jpg",
+    weyra: "/weyra-hero.webp",
+    origen: "/origen-hero.webp",
+    yimaj: "/yimaj-hero.webp",
+    zhongshan: "/zhongshan-house.webp",
 }
 
 const warmed = new Map() // src -> decode promise

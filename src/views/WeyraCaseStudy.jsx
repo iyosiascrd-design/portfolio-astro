@@ -44,20 +44,20 @@ const WEYRA_LETTER_SPACING_EM = -0.02
 
 // Order matters: videos are queued in the order they appear here.
 const ASSETS = {
-  hero: "/weyra-hero.jpg",
+  hero: "/weyra-hero.webp",
   stage: "/weyra-logo 2.mp4",
-  story: "/weyra-logo-construction 2.jpg",
-  clothing: "/weyra-clothing.jpg",
+  story: "/weyra-logo-construction 2.webp",
+  clothing: "/weyra-clothing.webp",
   typeTreatment: "/weyra-type-treatment.webm",
-  billboard: "/Weyra-Billboard 2.jpeg", // NEW: "Voices That Build" billboard
-  phones: "/weyra-phones.jpg",
-  magazine: "/weyra-magazine.jpg",
+  billboard: "/Weyra-Billboard 2.webp", // NEW: "Voices That Build" billboard
+  phones: "/weyra-phones.webp",
+  magazine: "/weyra-magazine.webp",
   iphone: "/Weyra-iphone.webm",
-  wristbands: "/weyra-wristbands.jpg",
-  banner: "/weyra-banner.jpg",
-  badge: "/weyra-badge.jpg",
-  tote: "/weyra-tote.jpg",
-  flags: "/weyra-flags.jpg",
+  wristbands: "/weyra-wristbands.webp",
+  banner: "/weyra-banner.webp",
+  badge: "/weyra-badge.webp",
+  tote: "/weyra-tote.webp",
+  flags: "/weyra-flags.webp",
 }
 
 const ALL_ASSET_SRCS = Object.entries(ASSETS)

@@ -5,10 +5,10 @@ import { Link } from "react-router-dom"
 import { usePageTransition } from "./PageTransitionOverlay"
 
 export const PROJECTS = [
-  { slug: "weyra", route: "/work/weyra", title: "Weyra", disciplines: ["Brand Identity"], year: "2023", hero: "/weyra-hero.jpg" },
-  { slug: "yimaj", route: "/work/yimaj", title: "Yimaj", disciplines: ["Brand Identity", "3D Visuals"], year: "2025", hero: "/yimaj-hero.jpg" },
-  { slug: "origen", route: "/work/origen", title: "Origen", disciplines: ["Brand Identity"], year: "2025", hero: "/origen-hero.jpg" },
-  { slug: "zhongshan", route: "/work/zhongshan", title: "Zhongshan", disciplines: ["Brand Identity", "3D Visuals"], year: "2026", hero: "/zhongshan-house.jpg" },
+  { slug: "weyra", route: "/work/weyra", title: "Weyra", disciplines: ["Brand Identity"], year: "2023", hero: "/weyra-hero.webp" },
+  { slug: "yimaj", route: "/work/yimaj", title: "Yimaj", disciplines: ["Brand Identity", "3D Visuals"], year: "2025", hero: "/yimaj-hero.webp" },
+  { slug: "origen", route: "/work/origen", title: "Origen", disciplines: ["Brand Identity"], year: "2025", hero: "/origen-hero.webp" },
+  { slug: "zhongshan", route: "/work/zhongshan", title: "Zhongshan", disciplines: ["Brand Identity", "3D Visuals"], year: "2026", hero: "/zhongshan-house.webp" },
 ]
 
 // Base tracking in em (matches the old tracking-[-0.04em]).

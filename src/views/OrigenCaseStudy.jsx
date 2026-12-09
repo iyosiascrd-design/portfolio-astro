@@ -41,23 +41,23 @@ const HERO_TEXT =
 
 // Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
-  hero: "/origen-hero.jpg",
+  hero: "/origen-hero.webp",
   beans: "/origen-logo 2.mp4",
-  construction1: "/origen-logo-constuction 1.jpg",
-  construction2: "/origen-logo-constuction 2.jpg",
+  construction1: "/origen-logo-constuction 1.webp",
+  construction2: "/origen-logo-constuction 2.webp",
   typeTreatment: "/origen-type-treatment.webm",
-  billboard: "/origen-billboard.jpg",
-  paletteBg: "/origen-landscape.jpg",
-  packaging: "/origen-packaging.jpg",
-  iced: "/origen-coldbrew.jpg",
-  box: "/origen-box.jpg",
-  cup: "/origen-cup-mockup.jpg",
-  tote: "/origen-totebag.jpg",
-  pouchWood: "/origen-pouch-wood.jpg",
-  barista: "/origen-barista.jpg",
-  wax: "/origen-wax.jpg",
-  wallposter: "/origen-wallposter.jpg",
-  mountain: "/origen-mountain.jpg",
+  billboard: "/origen-billboard.webp",
+  paletteBg: "/origen-landscape.webp",
+  packaging: "/origen-packaging.webp",
+  iced: "/origen-coldbrew.webp",
+  box: "/origen-box.webp",
+  cup: "/origen-cup-mockup.webp",
+  tote: "/origen-totebag.webp",
+  pouchWood: "/origen-pouch-wood.webp",
+  barista: "/origen-barista.webp",
+  wax: "/origen-wax.webp",
+  wallposter: "/origen-wallposter.webp",
+  mountain: "/origen-mountain.webp",
 }
 
 const ALL_ASSET_SRCS = Object.entries(ASSETS)

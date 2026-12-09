@@ -59,12 +59,12 @@ const SHADOW_DROP = 24 // px, shadow offset under the landed card
 // Duplicates in this list are ignored, and any file that fails to load is
 // skipped, so no two cards ever show the same extra photo.
 export const WALL_IMAGES = [
-  "/origen-wax.jpg",
-  "/weyra-clothing.jpg",
-  "/yimaj-envelop.jpeg",
-  "/weyra-pin.jpg",
-  "/yimaj-wood.jpg",
-  "/zhongshan-brass.jpg",
+  "/origen-wax.webp",
+  "/weyra-clothing.webp",
+  "/yimaj-envelop.webp",
+  "/weyra-pin.webp",
+  "/yimaj-wood.webp",
+  "/zhongshan-brass.webp",
 ]
 const SERVICE_CARDS_EACH = 2 // cards per service. These twins are the only repeats on the globe, and sit on opposite sides.
 // Set to 1 for strictly one-of-each (the featured card then flies in from wherever it is).

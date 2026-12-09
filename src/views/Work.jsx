@@ -11,10 +11,10 @@ import { WORK_PROJECTS } from "../lib/projects"
 const IMAGE_BASE = "/"
 
 const CARDS = [
-  { name: "Yimaj", match: "yimaj", image: IMAGE_BASE + "yimaj-color-card.jpg", alt: "Yimaj brand colour card, shown as a 3D visual", to: "/work/yimaj", tags: ["Brand Identity", "3D Visuals"] },
-  { name: "Zhongshan", match: "zhongshan", image: IMAGE_BASE + "zhongshan-cargo.jpg", alt: "Zhongshan brand identity on cargo packaging, shown as a 3D visual", to: "/work/zhongshan", tags: ["Brand Identity", "3D Visuals"] },
-  { name: "Origen", match: "origen", image: IMAGE_BASE + "origen-totebag.jpg", alt: "Origen brand identity printed on a tote bag", to: "/work/origen", tags: ["Brand Identity"] },
-  { name: "Weyra", match: "weyra", image: IMAGE_BASE + "weyra-badge.jpg", alt: "Weyra brand identity on a badge", to: "/work/weyra", tags: ["Brand Identity"] },
+  { name: "Yimaj", match: "yimaj", image: IMAGE_BASE + "yimaj-color-card.webp", alt: "Yimaj brand colour card, shown as a 3D visual", to: "/work/yimaj", tags: ["Brand Identity", "3D Visuals"] },
+  { name: "Zhongshan", match: "zhongshan", image: IMAGE_BASE + "zhongshan-cargo.webp", alt: "Zhongshan brand identity on cargo packaging, shown as a 3D visual", to: "/work/zhongshan", tags: ["Brand Identity", "3D Visuals"] },
+  { name: "Origen", match: "origen", image: IMAGE_BASE + "origen-totebag.webp", alt: "Origen brand identity printed on a tote bag", to: "/work/origen", tags: ["Brand Identity"] },
+  { name: "Weyra", match: "weyra", image: IMAGE_BASE + "weyra-badge.webp", alt: "Weyra brand identity on a badge", to: "/work/weyra", tags: ["Brand Identity"] },
 ]
 
 const FLIP_PROJECTS = CARDS.map((c) => ({ id: c.match, name: c.name, image: c.image }))
