@@ -46,8 +46,6 @@ const listContainerVariants = {
   },
 }
 
-// Expertise rows: the row itself stays put (the divider line draws in); its text
-// reveals word by word through a mask, like every other heading on the site.
 const listRowVariants = {
   hidden: {},
   show: {
@@ -77,6 +75,7 @@ const glueLastWords = (str) => {
 }
 
 const TICKER_PRIORITY_COUNT = 4
+const TICKER_MOBILE_PRIORITY_COUNT = 2
 const TICKER_START_DELAY = 1200
 const TICKER_CARD_RADIUS = "0px"
 const HOVER_INTENT_MS = 110
@@ -221,7 +220,7 @@ const EXPERTISE_IMAGE_CACHE = new Map()
 const readRatio = (img) =>
   img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : null
 
-function useExpertiseRatios() {
+function useExpertiseRatios(isMobile) {
   const [ratios, setRatios] = useState(() => {
     const initial = {}
     EXPERTISE_IMAGE_CACHE.forEach((img, src) => {
@@ -232,6 +231,7 @@ function useExpertiseRatios() {
   })
 
   useEffect(() => {
+    if (isMobile) return
     let cancelled = false
 
     const settle = (src, img) => {
@@ -259,7 +259,7 @@ function useExpertiseRatios() {
       cancelled = true
       cancelIdle()
     }
-  }, [])
+  }, [isMobile])
 
   return ratios
 }
@@ -302,8 +302,6 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
   }, [visible, sx, sy, x, y])
 
   useEffect(() => {
-    // Nothing is hovered on mount and the inline styles already hold the resting
-    // state, so skip the tweens until the first real hover (avoids 4 style reads at load)
     if (hoveredIndex === null && !touchedRef.current) return
     touchedRef.current = true
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -405,8 +403,6 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
   useEffect(() => {
     const el = liftRef.current
     if (!el) return
-    // A resting slide needs no tween. Without this, every slide runs gsap.to() on
-    // mount, and each call reads computed style (one forced reflow per slide).
     if (!hovered && !hoverTouched.current) return
     hoverTouched.current = true
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -942,7 +938,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
         lastW = vw
         lastH = viewH
-        const dpr = Math.min(window.devicePixelRatio || 1, touch ? TOUCH_MAX_DPR : 2)
+        const mobileScale = vw < 768 ? 0.65 : 1
+        const dpr = Math.min(window.devicePixelRatio || 1, touch ? TOUCH_MAX_DPR : 2) * mobileScale
         const w = vw * dpr
         const h = viewH * SR_SPAN * dpr
         const k = Math.min(1, limit / Math.max(w, h))
@@ -1005,7 +1002,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
         lastW = vw
         lastH = viewH
-        const res = vw > 1200 ? 0.25 : RES
+        const res = vw < 768 ? 0.35 : vw > 1200 ? 0.25 : RES
         W = Math.max(2, Math.round(vw * res))
         H = Math.max(2, Math.round(viewH * SR_SPAN * res))
         canvas.width = W
@@ -1087,7 +1084,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         pending = null
         return
       }
-      const wait = BEND_REDRAW_MS - (performance.now() - lastPaint)
+      const minInterval = window.innerWidth < 768 ? 50 : BEND_REDRAW_MS
+      const wait = minInterval - (performance.now() - lastPaint)
       if (wait <= 0) {
         paintNow(topDepth, bottomDepth)
         return
@@ -1173,6 +1171,7 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (vp.isMobile) return
     return whenIdle(() => {
       SERVICE_IMAGES.forEach((src) => {
         const img = new Image()
@@ -1181,7 +1180,7 @@ export default function Home() {
         img.decode?.().catch(() => {})
       })
     }, 1500)
-  }, [])
+  }, [vp.isMobile])
 
   const [fontsReady, setFontsReady] = useState(
     () => typeof document === "undefined" || document.fonts?.status === "loaded"
@@ -1201,7 +1200,6 @@ export default function Home() {
     }
   }, [fontsReady])
 
-  // Batched hero alignment (reads first, writes once per rAF)
   useLayoutEffect(() => {
     const section = workSectionRef.current
     if (!section || !vp.isDesktop) return
@@ -1236,7 +1234,6 @@ export default function Home() {
     }
   }, [vp.isDesktop, pageReady])
 
-  // Batched expertise alignment (reads first, writes once per rAF)
   useLayoutEffect(() => {
     if (!vp.isDesktop) return
     let raf = 0
@@ -1277,7 +1274,7 @@ export default function Home() {
   }, [vp.isDesktop, pageReady])
 
   const [activeExpertise, setActiveExpertise] = useState(null)
-  const expertiseRatios = useExpertiseRatios()
+  const expertiseRatios = useExpertiseRatios(vp.isMobile)
   const [hoveredExpertise, setHoveredExpertise] = useState(null)
   const cursorX = useMotionValue(0)
   const cursorY = useMotionValue(0)
@@ -1368,14 +1365,13 @@ export default function Home() {
     const clamp01 = gsap.utils.clamp(0, 1)
 
     let cards = []
-    const setters = new WeakMap() // one quickSetter per image, reused across re-measures
+    const setters = new WeakMap()
     let alive = true
     let measureRaf = 0
 
     const measure = () => {
       const slides = Array.from(track.children)
 
-      // Phase 1: READ everything (no writes in between, so layout is computed once)
       const padR = slides[0] ? parseFloat(getComputedStyle(slides[0]).paddingRight) || 0 : 0
       const nodes = slides.map((slide) => {
         const el = slide.querySelector("[data-zoom-group]")
@@ -1393,7 +1389,6 @@ export default function Home() {
         return { slide, el, card, img, setImg, oy }
       })
 
-      // Phase 2: WRITE
       cards = nodes.map(({ slide, el, card, img, setImg, oy }) => {
         if (el && oy !== null) el.style.setProperty("--oy", `${oy}px`)
         return {
@@ -1412,7 +1407,6 @@ export default function Home() {
         }
       })
     }
-    // Observers and fonts.ready can fire several times in one frame: collapse them
     const scheduleMeasure = () => {
       if (measureRaf || !alive) return
       measureRaf = requestAnimationFrame(() => {
@@ -1593,11 +1587,13 @@ export default function Home() {
       img.src = src
       img.decode?.().catch(() => {})
     }
-    unique.slice(0, TICKER_PRIORITY_COUNT).forEach((src) => warm(src, "high"))
+    const initialCount = vp.isMobile ? TICKER_MOBILE_PRIORITY_COUNT : TICKER_PRIORITY_COUNT
+    unique.slice(0, initialCount).forEach((src) => warm(src, "high"))
+    if (vp.isMobile) return
     const rest = unique.slice(TICKER_PRIORITY_COUNT)
     if (!rest.length) return
     return whenIdle(() => rest.forEach((src) => warm(src, "low")), 2000)
-  }, [])
+  }, [vp.isMobile])
 
   useEffect(() => {
     if (!vp.isMobile) {
@@ -1918,6 +1914,7 @@ export default function Home() {
             <div ref={tickerRef} className="flex w-full">
               {Array.from({ length: TICKER_MOTION.copies }, () => LOOPING_IMAGES).flat().map((src, idx) => {
                 const proj = WORK_PROJECTS.find((p) => p.image === src)
+                const priorityCount = vp.isMobile ? TICKER_MOBILE_PRIORITY_COUNT : TICKER_PRIORITY_COUNT
                 return (
                   <TickerSlide
                     key={idx}
@@ -1925,7 +1922,7 @@ export default function Home() {
                     project={proj}
                     ready={tickerReady && pageReady && fontsReady}
                     isClone={idx >= LOOPING_IMAGES.length}
-                    fetchPriority={idx < TICKER_PRIORITY_COUNT ? "high" : undefined}
+                    fetchPriority={idx < priorityCount ? "high" : undefined}
                     onClick={() => proj && handleProjectClickRef.current?.(proj.name)}
                   />
                 )
