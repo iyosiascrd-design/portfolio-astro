@@ -111,8 +111,8 @@ const TICKER_ZOOM_TOUCH = {
 }
 
 const TICKER_MOBILE = {
-  restDip: 0.04,
-  flickDip: 0.02,
+  restDip: 0,
+  flickDip: 0,
 }
 
 const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352px"
@@ -530,7 +530,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
         clearTimeout(hoverTimer.current)
         setHovered(false)
       }}
-      className="relative flex-[0_0_72vw] md:flex-[0_0_42vw] lg:flex-[0_0_352px] min-w-0 pt-[clamp(16px,6svh,95px)] pr-[12px] cursor-pointer group outline-none [--ticker-card-w:calc(72vw-12px)] md:[--ticker-card-w:calc(42vw-12px)] lg:[--ticker-card-w:340px]"
+      className="relative flex-[0_0_72vw] md:flex-[0_0_42vw] lg:flex-[0_0_352px] min-w-0 pt-[8px] md:pt-[clamp(16px,6svh,95px)] pr-[12px] cursor-pointer group outline-none [--ticker-card-w:calc(72vw-12px)] md:[--ticker-card-w:calc(42vw-12px)] lg:[--ticker-card-w:340px]"
       {...a11y}
     >
       <div className="w-full">
@@ -960,6 +960,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.addEventListener("webglcontextrestored", onRestored)
 
       return {
+        fast: true,
         resize,
         paint(topDepth, bottomDepth) {
           gl.uniform1f(uTopDepth, topDepth)
@@ -1084,7 +1085,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         pending = null
         return
       }
-      const minInterval = window.innerWidth < 768 ? 50 : BEND_REDRAW_MS
+      const minInterval = layer.fast ? 0 : window.innerWidth < 768 ? 50 : BEND_REDRAW_MS
       const wait = minInterval - (performance.now() - lastPaint)
       if (wait <= 0) {
         paintNow(topDepth, bottomDepth)
@@ -1429,7 +1430,6 @@ export default function Home() {
     let vel = 0
     let zooming = false
     let lastTilt = ""
-    let lastAmt = -1
 
     track.style.setProperty("--zoom-persp", `${Z.perspective}px`)
     if (emphasis) track.setAttribute("data-emphasis", "true")
@@ -1461,13 +1461,6 @@ export default function Home() {
       const amt = clamp01(s.amt)
       const rot = s.rot
 
-      if (emphasis) {
-        const a = Math.round(amt * 100) / 100
-        if (a !== lastAmt) {
-          lastAmt = a
-          track.style.setProperty("--amt", a.toFixed(2))
-        }
-      }
       const active = fx && (speedNorm > 0 || amt > 0.0005 || Math.abs(rot) > 0.01)
 
       if (active) {
@@ -2091,7 +2084,7 @@ export default function Home() {
                             damping: 26,
                             mass: 0.9,
                           }}
-                          className="grid grid-cols-1 gap-[16px] md:grid-cols-2 md:gap-[24px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_380px] pt-[24px] pb-[48px] md:pt-[28px] md:pb-[56px] lg:pt-[clamp(16px,2.5svh,28px)] lg:pb-[clamp(24px,5svh,56px)] will-change-transform relative items-start"
+                          className="grid grid-cols-1 gap-[72px] md:grid-cols-2 md:gap-[24px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_380px] pt-[24px] pb-[48px] md:pt-[28px] md:pb-[56px] lg:pt-[clamp(16px,2.5svh,28px)] lg:pb-[clamp(24px,5svh,56px)] will-change-transform relative items-start"
                         >
                           <motion.div
                             data-exp-text

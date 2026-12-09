@@ -337,7 +337,11 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     if (!host) return
     let renderer
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" })
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: window.innerWidth >= 1024,
+        powerPreference: "high-performance",
+      })
     } catch (e) {
       return // no WebGL: the section simply shows its text
     }
@@ -351,7 +355,8 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 10000)
 
     // 1 unit = 1 CSS px at the card plane, so layout maths stays in pixels
-    const geo = new THREE.PlaneGeometry(1, 1, 36, 48)
+    const small = window.innerWidth < 1024
+    const geo = new THREE.PlaneGeometry(1, 1, small ? 18 : 36, small ? 24 : 48)
 
     // soft shadow under the featured card
     const sc = document.createElement("canvas")
@@ -913,7 +918,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     <section
       ref={rootRef}
       style={{ "--svc-row-h": "clamp(52px, 5.9svh, 86px)" }}
-      className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 bg-black text-[#cfcfcf] overflow-hidden"
+      className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] lg:pb-5 bg-black text-[#cfcfcf] overflow-hidden"
     >
       {/* Left, top: title */}
       <h2
@@ -939,7 +944,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       {/* Right, top: intro */}
       <p
         ref={introRef}
-        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-6 lg:pl-4 z-10 ${copyClass}`}
+        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] lg:pl-4 z-10 ${copyClass}`}
       >
         Good brands don’t happen because everything looks nice. They happen
         when the strategy, identity and experience all point in the same

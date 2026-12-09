@@ -151,6 +151,17 @@ export default function Preloader() {
 
         document.body.style.overflow = "hidden"
 
+        // A blocked frame (page mounting, images decoding) used to make the reels
+        // jump ahead. With this, any frame >100ms is treated as 16ms: the animation
+        // holds for a beat and resumes where it was instead of skipping.
+        gsap.ticker.lagSmoothing(100, 16)
+
+        let cancelled = false
+        let rafA = 0
+        let rafB = 0
+        let rafC = 0
+        let rafD = 0
+
         let ctx = gsap.context(() => {
             const overlay = overlayRef.current
             const findMain = () => document.querySelector("[data-page-transition]") || document.querySelector("main")
@@ -210,7 +221,7 @@ export default function Preloader() {
                 setShow(false)
             }
 
-            introTl = gsap.timeline()
+            introTl = gsap.timeline({ paused: true })
             reels.forEach((r, i) => {
                 introTl.to(r, { y: 0, duration: P.reelDuration, ease: P.reelEase }, offsets[i])
             })
@@ -258,6 +269,11 @@ export default function Preloader() {
                 })
             }
             introTl.call(startLoop, null, P.reelDuration)
+            rafA = requestAnimationFrame(() => {
+                rafB = requestAnimationFrame(() => {
+                    if (!cancelled) introTl.play()
+                })
+            })
 
             const master = { p: 0 }
             const real = { v: 0 }
@@ -283,7 +299,7 @@ export default function Preloader() {
                 s.y = P.newPageOffset * H
                 sync()
 
-                exitTl = gsap.timeline({ onComplete: handOver, onUpdate: sync })
+                exitTl = gsap.timeline({ paused: true, onComplete: handOver, onUpdate: sync })
 
                 reels.forEach((r, i) => {
                     exitTl.to(
@@ -304,7 +320,13 @@ export default function Preloader() {
                     finishPreload?.()
                     announcePreloadDone()
                 }, revealAt + P.contentDelay)
-            }
+
+                rafC = requestAnimationFrame(() => {
+                    rafD = requestAnimationFrame(() => {
+                        if (!cancelled) exitTl.play()
+                    })
+                })
+}
 
             const tick = () => {
                 if (finished) return
@@ -318,6 +340,11 @@ export default function Preloader() {
             gsap.ticker.add(tick)
 
             return () => {
+                cancelled = true
+                cancelAnimationFrame(rafA)
+                cancelAnimationFrame(rafB)
+                cancelAnimationFrame(rafC)
+                cancelAnimationFrame(rafD)
                 window.removeEventListener("resize", onResize)
                 clearTimeout(maxTimer)
                 gsap.ticker.remove(tick)
@@ -329,6 +356,7 @@ export default function Preloader() {
 
         return () => {
             ctx.revert()
+            gsap.ticker.lagSmoothing(500, 33)
         }
     }, [show, finishPreload])
 

@@ -235,7 +235,7 @@ function Chapter({ number, label, title, paragraphs }) {
     >
       <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
         <div
-          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[48px] md:mb-0 ${LABEL_CLS}`}
         >
           <span>{number}</span>
           <span>
@@ -257,7 +257,7 @@ function Chapter({ number, label, title, paragraphs }) {
           {titleToLines(title)}
         </MaskRevealText>
 
-        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[72px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
           {paragraphs.map((p, i) => (
             <LineMaskText key={i} as="p" className={PARA_CLS}>
               {p}
@@ -400,7 +400,7 @@ export default function ZhongshanCaseStudy() {
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,env(safe-area-inset-bottom))_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
+        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,calc(env(safe-area-inset-bottom)_+_24px))_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
       >
         <Media
           src={ASSETS.hero}
@@ -684,7 +684,7 @@ export default function ZhongshanCaseStudy() {
             <Cell className={`aspect-[475/270] md:aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.living} alt="Zhongshan living room render" />
             </Cell>
-            <div className="shrink-0">
+            <div className="shrink-0 max-lg:pb-[env(safe-area-inset-bottom)]">
               <NextProject current="zhongshan" />
             </div>
           </section>

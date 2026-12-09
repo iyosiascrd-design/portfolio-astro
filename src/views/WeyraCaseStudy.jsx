@@ -176,7 +176,7 @@ function Chapter({ number, label, title, paragraphs }) {
     >
       <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
         <div
-          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[48px] md:mb-0 ${LABEL_CLS}`}
         >
           <span>{number}</span>
           <span>
@@ -199,7 +199,7 @@ function Chapter({ number, label, title, paragraphs }) {
           {titleToLines(title)}
         </MaskRevealText>
 
-        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[72px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
           {paragraphs.map((p, i) => (
             <LineMaskText key={i} as="p" className={PARA_CLS}>
               {p}
@@ -362,7 +362,7 @@ export default function WeyraCaseStudy() {
       <section
         data-header-bg="dark"
         ref={heroRef}
-        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] md:px-[var(--page-pad)] lg:px-[var(--page-pad)] pb-[40px] md:pb-[var(--cs-gap)] lg:pb-[64px]"
+        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] md:px-[var(--page-pad)] lg:px-[var(--page-pad)] pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <img
           data-hero-img
@@ -376,7 +376,7 @@ export default function WeyraCaseStudy() {
 
         <div
           data-hero-meta
-          className="absolute inset-x-[var(--page-pad)] top-[22.3%] z-10 flex justify-between md:relative md:inset-x-auto md:top-auto md:w-full md:max-w-[1680px] md:mx-auto md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
+          className="absolute inset-x-[var(--page-pad)] top-[max(22.3%,calc(env(safe-area-inset-top)+88px))] z-10 flex justify-between md:relative md:inset-x-auto md:top-auto md:w-full md:max-w-[1680px] md:mx-auto md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
         >
           <span className="md:col-span-6">Brand Identity</span>
           <span className="max-md:hidden md:col-start-7 md:col-span-3">Completed 2023</span>
@@ -588,7 +588,7 @@ export default function WeyraCaseStudy() {
             <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.flags} alt="Weyra outdoor event flags" imgClassName="max-md:object-[50%_50%]" />
             </Cell>
-            <div className="shrink-0">
+            <div className="shrink-0 max-lg:pb-[env(safe-area-inset-bottom)]">
               <NextProject current="weyra" />
             </div>
           </section>

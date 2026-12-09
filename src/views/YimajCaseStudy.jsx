@@ -227,7 +227,7 @@ function Chapter({ number, label, title, paragraphs }) {
     >
       <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
         <div
-          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[48px] md:mb-0 ${LABEL_CLS}`}
         >
           <span>{number}</span>
           <span>
@@ -249,7 +249,7 @@ function Chapter({ number, label, title, paragraphs }) {
           {titleToLines(title)}
         </MaskRevealText>
 
-        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[72px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
           {paragraphs.map((p, i) => (
             <LineMaskText key={i} as="p" className={PARA_CLS}>
               {p}
@@ -385,7 +385,7 @@ export default function YimajCaseStudy() {
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,env(safe-area-inset-bottom))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
+        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <Media
           src={ASSETS.hero}
@@ -657,7 +657,7 @@ export default function YimajCaseStudy() {
             <Cell className={`aspect-[475/270] md:aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.presentation} alt="Yimaj Heights investor presentation on a monitor" />
             </Cell>
-            <div className="shrink-0">
+            <div className="shrink-0 max-lg:pb-[env(safe-area-inset-bottom)]">
               <NextProject current="yimaj" />
             </div>
           </section>
