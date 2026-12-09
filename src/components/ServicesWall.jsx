@@ -918,7 +918,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     >
       {/* Left, top: title */}
       <h2
-        className={`order-1 lg:col-start-1 lg:row-start-1 ${topPad} px-0 lg:pr-4 pt-8 H1 !normal-case !text-[clamp(52px,5.4vw,82px)] !leading-none m-0 z-10`}
+        className={`order-1 lg:col-start-1 lg:row-start-1 ${topPad} px-0 lg:pr-4 pt-8 H1 !normal-case !text-[clamp(52px,5.4vw,82px)] !leading-none m-0 lg:!-mt-[0.14em] z-10`}
       >
         Services
       </h2>
@@ -932,7 +932,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         onPointerCancel={endDrag}
         onPointerLeave={() => (sim.current.cursorPitch = 0)}
         style={{ touchAction: "pan-y" }}
-        className="order-3 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 relative min-h-[56svh] lg:min-h-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
+        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-[56svh] lg:min-h-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
       >
         <div ref={hostRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
       </div>

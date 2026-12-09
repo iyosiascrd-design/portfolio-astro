@@ -423,7 +423,7 @@ export default function OrigenCaseStudy() {
 
           {/* Beans logo animation (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[4/3] ${FILL}`}>
               {renderVideoFill(ASSETS.beans, "", {
                 rootMargin: "650px 0px",
                 mediaClassName: "!object-cover",
@@ -458,7 +458,7 @@ export default function OrigenCaseStudy() {
 
           {/* Drip box (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.box} alt="" />
             </Cell>
           </section>
@@ -534,7 +534,7 @@ export default function OrigenCaseStudy() {
 
           {/* Mountain (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.mountain} alt="" imgClassName="max-md:object-[50%_50%]" />
             </Cell>
           </section>
@@ -553,7 +553,7 @@ export default function OrigenCaseStudy() {
 
           {/* Pouch on wooden shelf (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.pouchWood} alt="" />
             </Cell>
           </section>
@@ -572,7 +572,7 @@ export default function OrigenCaseStudy() {
 
           {/* Wall posters + Back / Next share the final screen */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.wallposter} alt="" imgClassName="max-md:object-[50%_50%]" />
             </Cell>
             <div className="shrink-0">

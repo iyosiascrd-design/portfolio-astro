@@ -448,7 +448,7 @@ export default function WeyraCaseStudy() {
 
           {/* Stage / logo wall (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[5/4] ${FILL}`}>
               {renderVideoFill(ASSETS.stage, "Weyra logo on a stage wall", {
                 rootMargin: "650px 0px",
                 mediaClassName: "!object-cover",
@@ -481,7 +481,7 @@ export default function WeyraCaseStudy() {
 
           {/* Billboard (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.billboard} alt="Voices That Build Youth Forum billboard" />
             </Cell>
           </section>
@@ -563,7 +563,7 @@ export default function WeyraCaseStudy() {
 
           {/* Street hoarding (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.banner} alt="Voices That Build outdoor banners" imgClassName="max-md:object-[50%_50%]" />
             </Cell>
           </section>
@@ -585,7 +585,7 @@ export default function WeyraCaseStudy() {
             data-header-bg="light"
             className="w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
           >
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.flags} alt="Weyra outdoor event flags" imgClassName="max-md:object-[50%_50%]" />
             </Cell>
             <div className="shrink-0">

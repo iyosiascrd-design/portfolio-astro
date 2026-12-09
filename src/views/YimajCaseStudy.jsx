@@ -449,13 +449,14 @@ export default function YimajCaseStudy() {
 
           {/* Logo animation (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[1228/624] ${FILL}`}>
+            <Cell className={`aspect-[1228/624] max-md:aspect-[653/562] ${FILL}`}>
               {renderVideoFill(ASSETS.logoAnimation, "Yimaj Heights logo animation", {
                 rootMargin: "650px 0px",
-                // No parallax shift and no cropping on mobile: show the whole video frame
+                // No parallax shift on mobile. The frame is taller there (4:5), so the video is
+                // cropped from the centre (the sign sits in the middle) instead of letterboxed.
                 parallax: !isMobile,
-                mediaClassName: isMobile ? "!object-contain" : "!object-cover",
-                mediaProps: isMobile ? { style: { objectFit: "contain", objectPosition: "center" } } : undefined,
+                mediaClassName: "!object-cover",
+                mediaProps: isMobile ? { style: { objectFit: "cover", objectPosition: "center" } } : undefined,
               })}
             </Cell>
           </section>
@@ -516,7 +517,7 @@ export default function YimajCaseStudy() {
                 </Cell>
               </div>
 
-              <Cell className="aspect-[726/962]">
+              <Cell className="aspect-[726/962] max-md:aspect-[5/6]">
                 <Fill
                   src={ASSETS.typeSpecimen}
                   alt="Switzer Variable and Snell Roundhand type specimen"
@@ -572,7 +573,7 @@ export default function YimajCaseStudy() {
 
           {/* Living room (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.living} alt="Yimaj Heights living room render" />
             </Cell>
           </section>
@@ -591,7 +592,7 @@ export default function YimajCaseStudy() {
 
           {/* Indoor pool (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.pool} alt="Yimaj Heights indoor swimming pool" />
             </Cell>
           </section>
@@ -610,7 +611,7 @@ export default function YimajCaseStudy() {
 
           {/* Exterior (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.exterior} alt="Yimaj Heights towers exterior render" />
             </Cell>
           </section>
@@ -629,7 +630,7 @@ export default function YimajCaseStudy() {
 
           {/* Embossed business card (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.businessCard} alt="Yimaj Heights embossed business card" />
             </Cell>
           </section>
@@ -648,7 +649,7 @@ export default function YimajCaseStudy() {
 
           {/* Investor presentation + Back / Next share the final screen */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.presentation} alt="Yimaj Heights investor presentation on a monitor" />
             </Cell>
             <div className="shrink-0">

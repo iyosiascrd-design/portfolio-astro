@@ -479,7 +479,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Logo animation (full screen) — built in code, loops */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[1228/624] ${FILL}`}>
+            <Cell className={`aspect-[1228/624] max-md:aspect-[4/5] ${FILL}`}>
               <ZhongshanLogoAnimation background={ASSETS.logoBackground} />
             </Cell>
           </section>
@@ -596,7 +596,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Catalogues (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.cardboard} alt="Zhongshan catalogues" />
             </Cell>
           </section>
@@ -615,7 +615,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Folder (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.folder} alt="Person carrying a Zhongshan folder" />
             </Cell>
           </section>
@@ -630,7 +630,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Construction hoarding with interior renders (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.construction} alt="Construction hoarding with interior renders" />
             </Cell>
           </section>
@@ -660,7 +660,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Doors (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.doors} alt="Zhongshan doors render" />
             </Cell>
           </section>
@@ -679,7 +679,7 @@ export default function ZhongshanCaseStudy() {
 
           {/* Living room + Back / Next share the final screen */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] max-md:aspect-[1/1] ${FILL}`}>
               <Fill src={ASSETS.living} alt="Zhongshan living room render" />
             </Cell>
             <div className="shrink-0">

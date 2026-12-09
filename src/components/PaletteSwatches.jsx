@@ -132,7 +132,8 @@ function Band({ name, hex, ink = "#000", fontFamily }) {
     <div
       data-swatch-anim
       className="flex flex-1 min-h-0 will-change-transform"
-      style={{ backgroundColor: hex }}
+      /* the 1px shadow tucks under the next row so fractional row heights leave no hairline seam */
+      style={{ backgroundColor: hex, boxShadow: `0 1px 0 ${hex}` }}
     >
       <BandLabel name={name} hex={hex} ink={ink} fontFamily={fontFamily} />
     </div>
@@ -272,6 +273,13 @@ export default function PaletteSwatches({
               <Band key={`${s.name}-${s.hex}-${j}`} {...s} fontFamily={fontFamily} />
             )
           )}
+          {/* Hairline frame: keeps a near-white gradient end (Platinum, Lemon Green) from
+              melting into a white page and reading as a gap */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{ boxShadow: "inset 0 0 0 1px rgba(0, 0, 0, 0.14)" }}
+          />
         </div>
       ) : (
         <div
