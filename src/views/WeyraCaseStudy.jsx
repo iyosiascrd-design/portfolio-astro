@@ -11,6 +11,8 @@ import MaskRevealText from "../components/MaskRevealText"
 import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
+import WeyraTypeSpecimen from "../components/WeyraTypeSpecimen"
+import PaletteSwatches from "../components/PaletteSwatches"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
 import { FETCH_PRIORITY_KEY } from "../lib/loadingHints"
@@ -29,9 +31,10 @@ const CS_HERO_SCRIM =
 gsap.registerPlugin(ScrollTrigger)
 
 /*
-  EDITORIAL LAYOUT SYSTEM (12-col desktop grid, 20px gutters, 1680px ceiling)
-  Shared with Zhongshan. Column spans at 1472px inner width:
-  1 col = 104.33px, so 3 cols = 353, 4 = 477, 5 = 602, 6 = 726, 8 = 975.
+  FULL-SCREEN LAYOUT SYSTEM
+  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
+  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
+  Text chapters sit on a 12-col grid: label in cols 1–4, title from col 5, body from col 7.
 */
 
 const HERO_TEXT =
@@ -39,24 +42,21 @@ const HERO_TEXT =
 
 const WEYRA_LETTER_SPACING_EM = -0.02
 
+// Order matters: videos are queued in the order they appear here.
 const ASSETS = {
   hero: "/weyra-hero.jpg",
-  stage: "/weyra-stage.webm",
-  story: "/weyra-story.jpg",
-  typeTreatment: "/weyra-type-treatment.webm",
-  type: "/weyra-type.jpg",
-  iphone: "/Weyra-iphone.webm",
-  color: "/weyra-color.mp4",
-  wristbands: "/weyra-wristbands.jpg",
+  stage: "/weyra-logo 2.mp4",
+  story: "/weyra-logo-construction 2 .jpeg",
   clothing: "/weyra-clothing.jpg",
+  typeTreatment: "/weyra-type-treatment.webm",
+  billboard: "/Weyra-Billboard 2.jpeg", // NEW: "Voices That Build" billboard
+  phones: "/weyra-phones.jpg",
+  magazine: "/weyra-magazine.jpg",
+  iphone: "/Weyra-iphone.webm",
+  wristbands: "/weyra-wristbands.jpg",
+  banner: "/weyra-banner.jpg",
   badge: "/weyra-badge.jpg",
   tote: "/weyra-tote.jpg",
-  banner: "/weyra-banner.jpg",
-  magazine: "/weyra-magazine.jpg",
-  profile: "/weyra-profile.jpg",
-  phones: "/weyra-phones.jpg",
-  poster: "/weyra-poster.jpg",
-  board: "/weyra-board.jpg",
   flags: "/weyra-flags.jpg",
 }
 
@@ -69,21 +69,50 @@ const VIDEO_SRCS = ALL_ASSET_SRCS.filter((src) => isVideo(src))
 
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
-// Shared editorial layout tokens
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
-const HEADING_CLS = `${CS_HEADING} [text-wrap:balance] max-md:![font-size:var(--type-h2-size)] md:![font-size:var(--type-case-h2-size)] max-md:leading-none max-md:tracking-[-0.03em] lg:-mt-[0.12em]`
-const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 
-// Grid whose single row fills the section height on desktop
-const FILL_GRID =
-  "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-// Plain grid sized by its content
-const FLOW_GRID = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px]"
+// Chapter typography (sentence case, large, tight)
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
+const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
+
+// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
+const MEDIA_SCREEN =
+  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
+// Grid that stretches to fill the remaining screen height on desktop
+const FILL = "lg:flex-1 lg:min-h-0"
+const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
+
+// Colour palette for <PaletteSwatches /> — [top swatch, bottom swatch] per column
+const WEYRA_PALETTE = [
+  [
+    { name: "Dark Green", hex: "#0B2316", rgb: "11, 35, 22", cmyk: "79, 56, 76, 76", ink: "#D9F5C9" },
+    { name: "Flag Green", hex: "#357015", rgb: "53, 112, 21", cmyk: "80, 33, 100, 22", ink: "#D9F5C9" },
+  ],
+  [
+    { name: "Green", hex: "#D9F5C9", rgb: "217, 245, 201", cmyk: "11, 0, 18, 4", ink: "#357015" },
+    { name: "Forest Green", hex: "#499630", rgb: "73, 150, 48", cmyk: "75, 18, 100, 4", ink: "#D9F5C9" },
+  ],
+  [
+    { name: "White", hex: "#FFFFFF", rgb: "255, 255, 255", cmyk: "0, 0, 0, 0", ink: "#357015" },
+    { name: "Cream", hex: "#F7E4D0", rgb: "247, 228, 208", cmyk: "0, 8, 16, 3", ink: "#B8300E" },
+  ],
+  [
+    { name: "Burnt Orange", hex: "#D63C13", rgb: "214, 60, 19", cmyk: "0, 72, 91, 16", ink: "#F7E4D0" },
+    { name: "Honey Yellow", hex: "#F0B842", rgb: "240, 184, 66", cmyk: "0, 23, 73, 6", ink: "#0B2316" },
+  ],
+]
+const PALETTE_FONT = "'Acumin Variable Concept', 'acumin-variable', system-ui, sans-serif"
 
 const Img = (props) => <BaseImg placeholder={MEDIA_PLACEHOLDER} hideOnError {...props} />
 
 const Fill = ({ className = "", ...props }) => (
   <Img className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
+)
+
+// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
+const Cell = ({ className = "", children }) => (
+  <div className={`relative w-full overflow-hidden lg:!aspect-auto lg:h-full lg:min-h-0 ${className}`}>{children}</div>
 )
 
 function NearViewportVideoSlot({
@@ -109,7 +138,7 @@ function NearViewportVideoSlot({
   })
 
   return (
-    <div data-reveal="wipe" ref={slotRef} className={`relative isolate overflow-hidden w-full h-full ${className}`}>
+    <div data-reveal="wipe" ref={slotRef} className={`absolute inset-0 isolate overflow-hidden ${className}`}>
       {shouldLoad && (
         <Media
           src={src}
@@ -124,114 +153,61 @@ function NearViewportVideoSlot({
   )
 }
 
-// Centered pause frame for standalone wide visuals.
-// `frame` = exact desktop size at 1512 x 982 (1472px content width).
-function CenteredInset({ aspectClass = "aspect-[16/9]", ratio = 16 / 9, frame, children, className = "", mobileAspect = "" }) {
-  const lg = frame
-    ? {
-        "--inset-lg-w": `min(${((frame.w / 1472) * 100).toFixed(3)}%, calc(${((frame.h / 982) * 100).toFixed(3)}dvh * ${(frame.w / frame.h).toFixed(4)}))`,
-        "--inset-lg-ar": `${frame.w} / ${frame.h}`,
-      }
-    : null
+// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
+// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
+// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
+// reveal each authored line as one unit (mode="lines" only splits plain strings).
+const titleToLines = (node) => {
+  const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
+  return React.Children.toArray(inner)
+    .map((p) => (typeof p === "string" ? p : p?.type === "br" ? "\n" : ""))
+    .join("")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n")
+}
+
+function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
       data-header-bg="light"
-      className={`w-full py-[48px] max-md:py-[36px] lg:min-h-[100dvh] lg:py-[100px] flex flex-col lg:justify-center ${className}`}
+      className="w-full pt-[120px] pb-[72px] md:py-[140px] lg:py-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
     >
-      <div
-        className={`relative w-full ${aspectClass} ${mobileAspect} max-md:!max-w-none lg:mx-auto ${
-          frame ? "lg:![max-width:var(--inset-lg-w)] lg:![aspect-ratio:var(--inset-lg-ar)]" : ""
-        }`}
-        style={{ maxWidth: `min(82%, calc(72dvh * ${ratio.toFixed(3)}))`, ...lg }}
-      >
-        {children}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
+        <div
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+        >
+          <span>{number}</span>
+          <span>
+            {label[0]}
+            <br />
+            {label[1]}
+          </span>
+        </div>
+
+        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
+        <MaskRevealText
+          as="h2"
+          mode="lines"
+          stagger={0.1}
+          duration={0.8}
+          ease="expo.out"
+          fade={false}
+          className={`${TITLE_CLS} lg:![font-size:clamp(64px,7.6vw,136px)] md:col-start-5 md:col-span-8 lg:col-start-3 lg:col-span-9 lg:row-start-2 lg:self-center lg:!leading-[0.98]`}
+        >
+          {titleToLines(title)}
+        </MaskRevealText>
+
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+          {paragraphs.map((p, i) => (
+            <LineMaskText key={i} as="p" className={PARA_CLS}>
+              {p}
+            </LineMaskText>
+          ))}
+        </div>
       </div>
     </section>
-  )
-}
-
-function InViewGif({
-  src,
-  alt,
-  videoSrcs,
-  releasedCount,
-  videoGateEnabled,
-  className = "",
-  threshold = 0.15,
-  fit = "cover",
-  eager = false,
-}) {
-  const boxRef = useRef(null)
-  const [started, setStarted] = useState(false)
-
-  const nearVideoLoad = useVideoShouldLoad({
-    ref: boxRef,
-    src,
-    videoSrcs,
-    releasedCount,
-    enabled: isVideo(src) && videoGateEnabled,
-    rootMargin: "500px 0px",
-  })
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setStarted(true)
-      return
-    }
-
-    let warmIo
-    if (!isVideo(src)) {
-      warmIo = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            const warm = new Image()
-            warm.decoding = "async"
-            warm.src = src
-            warmIo.disconnect()
-          }
-        },
-        { rootMargin: "100% 0px" }
-      )
-      warmIo.observe(el)
-    }
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setStarted(true)
-          io.disconnect()
-        }
-      },
-      { threshold, rootMargin: isVideo(src) ? "250px 0px" : "120px 0px" }
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      warmIo?.disconnect()
-    }
-  }, [src, threshold])
-
-  const canRender = isVideo(src) ? Boolean(eager || nearVideoLoad || started) : Boolean(started || eager)
-
-  return (
-    <div data-reveal="wipe" ref={boxRef} className={`relative isolate w-full overflow-hidden ${className}`}>
-      {canRender && (
-        <Media
-          src={src}
-          alt={alt}
-          lazy={false}
-          className={
-            fit === "contain"
-              ? "absolute inset-0 w-full h-full max-w-none"
-              : "absolute -inset-px w-[calc(100%+2px)] h-[calc(100%+2px)] max-w-none object-cover scale-[1.012]"
-          }
-          {...(fit === "contain"
-            ? { imgClassName: "w-full h-full object-contain", mediaProps: { style: { objectFit: "contain", objectPosition: "center" } } }
-            : {})}
-        />
-      )}
-    </div>
   )
 }
 
@@ -338,8 +314,7 @@ export default function WeyraCaseStudy() {
     return () => ctx.revert()
   }, [heroReady])
 
-  // Heavy non-critical work (idle image preload, video queue, ScrollTrigger refresh) waits until the
-  // hero intro has finished, so it can't steal frames from the slide-up / scale-in.
+  // Heavy non-critical work waits until the hero intro has finished
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
@@ -383,11 +358,11 @@ export default function WeyraCaseStudy() {
       data-page-transition=""
       className="w-full min-h-screen overflow-x-clip bg-[var(--bg-light)] text-[var(--text-light-primary)]"
     >
-      {/* HERO (unchanged from the original Weyra hero) */}
+      {/* HERO (unchanged) */}
       <section
         data-header-bg="dark"
         ref={heroRef}
-        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] md:px-[var(--page-pad)] lg:px-[var(--page-pad)] pb-[calc(40px_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
+        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] md:px-[var(--page-pad)] lg:px-[var(--page-pad)] pb-[40px] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <img
           data-hero-img
@@ -459,214 +434,164 @@ export default function WeyraCaseStudy() {
       </section>
 
       <main className="relative z-10 w-full bg-[var(--bg-light)] px-[var(--page-pad)] max-md:overflow-x-clip">
-        <div className={`${CONTAINER} flex flex-col gap-0 md:gap-[16px] lg:gap-0`}>
-          {/* 1. SPLIT INTRO: An Olive Branch Reimagined */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[80px] max-md:pt-[117px] lg:pt-[calc(var(--header-h,64px)+20px)] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div className={FILL_GRID}>
-              <div className="lg:col-start-1 lg:col-span-5 flex flex-col gap-[72px] lg:gap-[20px] lg:justify-between">
-                <h2 className={HEADING_CLS}>
-                  An Olive Branch<br /> Reimagined
-                </h2>
-                <LineMaskText as="p" className={PARA_CLS}>
-                  Weyra needed an identity that presented peacebuilding as something young people could actively shape, not just a response to conflict. I built a contemporary visual identity around the olive branch, giving the organization a clear, recognizable voice without relying on the familiar visual language of NGOs.
-                </LineMaskText>
-              </div>
+        <div className={`${CONTAINER} flex flex-col`}>
+          {/* ───────── 01 THE SYMBOL ───────── */}
+          <Chapter
+            number="01"
+            label={["The", "Symbol"]}
+            title={<>An olive branch<br />reimagined</>}
+            paragraphs={[
+              "The olive branch became the foundation of the identity. I reworked this familiar symbol into a graphic mark that could represent peace building without feeling overly formal or institutional.",
+              "The result gives Weyra a recognizable visual anchor, keeping the meaning of the symbol while giving it a more contemporary character.",
+            ]}
+          />
 
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-7 lg:col-span-6 overflow-hidden">
-                <Fill src={ASSETS.story} alt="Olive Leaves + White Dove = Weyra" parallax={false} className="bg-[#d9f5c8]" />
-              </div>
+          {/* Stage / logo wall (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              {renderVideoFill(ASSETS.stage, "Weyra logo on a stage wall", {
+                rootMargin: "650px 0px",
+                mediaClassName: "!object-cover",
+              })}
+            </Cell>
+          </section>
+
+          {/* Poster + clothing (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[4/5]">
+                <Fill src={ASSETS.story} alt="Olive Leaves + White Dove = Weyra poster" />
+              </Cell>
+              <Cell className="aspect-[4/5]">
+                <Fill src={ASSETS.clothing} alt="Weyra branded clothing" className="bg-[#e1efdc]" imgClassName="object-top" />
+              </Cell>
             </div>
           </section>
 
-          {/* 2. LOGO INSET: stage presentation video */}
-          <CenteredInset
-            aspectClass="aspect-[1228/624]"
-            mobileAspect="max-md:!aspect-[1228/624]"
-            ratio={1228 / 624}
-            frame={{ w: 1228, h: 624 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            {renderVideoFill(ASSETS.stage, "Weyra Stage Presentation", {
-              rootMargin: "650px 0px",
-              mediaClassName: "!object-cover",
-            })}
-          </CenteredInset>
+          {/* ───────── 02 THE TYPOGRAPHY ───────── */}
+          <Chapter
+            number="02"
+            label={["The", "Typography"]}
+            title={<>A voice that <br />feels clear and <br /> approachable</>}
+            paragraphs={[
+              "Acumin Variable Concept was chosen for its geometric structure and versatility. Its clarity makes it suitable for everything from social media and editorial layouts to physical signage.",
+              "The typeface gives the identity consistency across different formats while keeping the communication direct and accessible.",
+            ]}
+          />
 
-          {/* 3. A CLEAR VOICE EVERYWHERE */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[72px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              A Clear Voice<br /> Everywhere
-            </h2>
+          {/* Billboard (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.billboard} alt="Voices That Build Youth Forum billboard" />
+            </Cell>
+          </section>
 
-            <LineMaskText as="p" className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Acumin Variable Concept suits signage, social media, and editorial layouts. It is geometric, clear, and approachable.
-            </LineMaskText>
-
-            <div className={`${FLOW_GRID} lg:items-start max-md:!grid-cols-[1.25fr_1fr]`}>
-              <div className="relative w-full aspect-[477/548] max-md:order-1 lg:col-start-1 lg:col-span-4 overflow-hidden">
-                {renderVideoFill(ASSETS.typeTreatment, "Beyond Conflict Typography Treatment", {
-                  parallax: false,
-                  mediaClassName: "object-cover",
-                })}
-              </div>
-
-              <div className="relative w-full aspect-[602/548] max-md:!aspect-auto max-md:col-span-2 max-md:order-3 md:col-span-2 md:order-last lg:order-none lg:col-start-5 lg:col-span-5 overflow-hidden">
-                {/* Mobile: natural image height, no cropping */}
-                <img
-                  src={ASSETS.type}
-                  alt="Acumin Variable Concept Specimen"
-                  loading="lazy"
-                  decoding="async"
-                  className="md:hidden block w-full h-auto"
-                />
-                <Fill src={ASSETS.type} alt="Acumin Variable Concept Specimen" parallax={false} className="max-md:!hidden" />
-              </div>
-
-              <div className="flex flex-col gap-[16px] max-md:order-2 lg:col-start-10 lg:col-span-3 lg:gap-[32px]">
-                <div className="relative w-full aspect-square max-md:aspect-auto max-md:flex-1 max-md:min-h-0 lg:aspect-[353/356] overflow-hidden tablet-hide">
-                  {renderVideoFill(ASSETS.iphone, "Weyra Mobile App Mockup", {
+          {/* Type treatment + report (stacked) | specimen */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <div className={`grid grid-cols-1 lg:grid-rows-2 ${GAP} lg:h-full lg:min-h-0`}>
+                <Cell className="aspect-[3/2]">
+                  {renderVideoFill(ASSETS.typeTreatment, "Beyond Conflict typography treatment", {
                     parallax: false,
-                    mediaClassName: "object-cover",
+                    mediaClassName: "!object-cover",
                   })}
-                </div>
-                <LineMaskText as="p" className={`${PARA_CLS} max-md:hidden`}>
-                  Acumin Variable Concept suits signage, social media, and editorial layouts. It is geometric, clear, and approachable.
-                </LineMaskText>
+                </Cell>
+                <Cell className="aspect-[3/2]">
+                  <Fill src={ASSETS.magazine} alt="Empowering Youth for Peace report" />
+                </Cell>
+              </div>
+              <Cell className="aspect-[726/962]">
+                <WeyraTypeSpecimen />
+              </Cell>
+            </div>
+          </section>
+
+          {/* ───────── 03 THE COLORS ───────── */}
+          <Chapter
+            number="03"
+            label={["The", "Colors"]}
+            title={<>Familiar colors<br />a new perspective</>}
+            paragraphs={[
+              "The palette draws from familiar Ethiopian colors, bringing a sense of cultural connection to the identity.",
+              "Rather than using them as a literal reference, I used color to give the brand warmth, energy and a sense of youth. It grounds Weyra in its context while giving the identity room to feel contemporary.",
+            ]}
+          />
+
+          {/* Palette (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[4/3] ${FILL}`}>
+              <PaletteSwatches
+                columns={WEYRA_PALETTE}
+                backgroundSrc={ASSETS.flags}
+                backgroundAlt="Weyra flags against a blue sky"
+                fontFamily={PALETTE_FONT}
+                ariaLabel="Weyra colour palette"
+              />
+            </Cell>
+          </section>
+
+          {/* Stories (tall, left) | phone in pocket + wristbands (stacked, right) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4]">
+                <Fill src={ASSETS.phones} alt="Weyra social media stories" className="bg-[#d9f5c8]" />
+              </Cell>
+              <div className={`grid grid-cols-1 lg:grid-rows-2 ${GAP} lg:h-full lg:min-h-0`}>
+                <Cell className="aspect-[3/2]">
+                  {renderVideoFill(ASSETS.iphone, "Weyra mobile app on a phone", {
+                    parallax: false,
+                    mediaClassName: "!object-cover",
+                  })}
+                </Cell>
+                <Cell className="aspect-[3/2]">
+                  <Fill src={ASSETS.wristbands} alt="Weyra branded wristbands" className="bg-[#0b1f14]" />
+                </Cell>
               </div>
             </div>
           </section>
 
-          {/* 4. FAMILIARLY ETHIOPIAN */}
+          {/* ───────── 04 THE IDENTITY ───────── */}
+          <Chapter
+            number="04"
+            label={["The", "Identity"]}
+            title={<>One identity, across<br />every touchpoint</>}
+            paragraphs={[
+              "The identity was designed to work beyond a logo. Typography, color and graphic elements come together as a flexible system that can carry Weyra’s message across different formats and environments.",
+              "From communication materials to digital applications, the system gives the initiative a consistent presence while keeping the message at the center.",
+            ]}
+          />
+
+          {/* Street hoarding (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.banner} alt="Voices That Build outdoor banners" imgClassName="max-md:object-[50%_50%]" />
+            </Cell>
+          </section>
+
+          {/* Badge + tote (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[4/5]">
+                <Fill src={ASSETS.badge} alt="Weyra event lanyard" />
+              </Cell>
+              <Cell className="aspect-[4/5]">
+                <Fill src={ASSETS.tote} alt="Weyra branded tote bag" />
+              </Cell>
+            </div>
+          </section>
+
+          {/* Flags + Back / Next share the final screen */}
           <section
             data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[150px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
+            className="w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
           >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[54px]`}>
-              Familiarly<br /> Ethiopian
-            </h2>
-
-            <LineMaskText as="p" className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Familiar Ethiopian colors bring warmth and youth to the palette, keeping the visual language grounded and true to its subject.
-            </LineMaskText>
-
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:col-start-1 lg:col-span-6 items-start">
-                <div className="flex flex-col gap-[24px] max-md:order-2 lg:gap-[32px]">
-                  <div className="relative w-full aspect-[348/491] max-md:aspect-[4/5] overflow-hidden">
-                    <Fill src={ASSETS.clothing} alt="Weyra branded clothing" parallax={false} className="bg-[#e1efdc]" imgClassName="object-top" />
-                  </div>
-                  <LineMaskText as="p" className={`${PARA_CLS} max-md:hidden`}>
-                    Familiar Ethiopian colors bring warmth and youth to the palette, keeping the visual language grounded and true to its subject.
-                  </LineMaskText>
-                </div>
-                <div className="relative w-full aspect-[351/388] max-md:aspect-[4/5] max-md:order-1 overflow-hidden">
-                  <Fill src={ASSETS.wristbands} alt="Weyra Branded Wristbands" parallax={false} className="bg-[#0b1f14]" />
-                </div>
-              </div>
-
-              <div className="max-md:order-1 md:col-span-2 lg:col-start-7 lg:col-span-6 flex justify-center lg:justify-start">
-                <InViewGif
-                  src={ASSETS.color}
-                  alt="Weyra colour palette"
-                  videoSrcs={VIDEO_SRCS}
-                  releasedCount={releasedCount}
-                  videoGateEnabled={videoGateEnabled}
-                  className="bg-transparent w-full aspect-[1436/1401] max-md:w-full max-md:max-w-[408px]"
-                />
-              </div>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.flags} alt="Weyra outdoor event flags" imgClassName="max-md:object-[50%_50%]" />
+            </Cell>
+            <div className="shrink-0">
+              <NextProject current="weyra" />
             </div>
           </section>
-
-          {/* 5. ONE IDENTITY IN HARMONY */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              One Identity<br /> In Harmony
-            </h2>
-
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div className="relative w-full aspect-[1.07] lg:col-start-1 lg:col-span-5 overflow-hidden">
-                <Fill src={ASSETS.badge} alt="Weyra Event Lanyard" />
-              </div>
-              <div className="relative w-full aspect-[1.07] lg:col-start-6 lg:col-span-7 overflow-hidden">
-                <Fill src={ASSETS.tote} alt="Weyra Branded Tote Bag" />
-              </div>
-            </div>
-          </section>
-
-          {/* 6. WIDE INSET: outdoor banners */}
-          <CenteredInset
-            aspectClass="aspect-[1212/609]"
-            mobileAspect="max-md:!aspect-[1212/609]"
-            ratio={1212 / 609}
-            frame={{ w: 1212, h: 609 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.banner} alt="Voices That Build Outdoor Banners" imgClassName="max-md:object-[50%_50%]" />
-          </CenteredInset>
-
-          {/* 7. SPLIT: magazine + profile */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] items-start">
-              <div className="relative w-full aspect-[334/242] max-md:aspect-[4/5] lg:col-start-1 lg:col-span-6 overflow-hidden">
-                <Fill src={ASSETS.magazine} alt="Empowering Youth For Peace Report" />
-              </div>
-              <div className="relative w-full aspect-[275/409] max-md:aspect-[4/5] lg:col-start-8 lg:col-span-5 overflow-hidden">
-                <Fill src={ASSETS.profile} alt="Weyra Social Media Layout" />
-              </div>
-            </div>
-          </section>
-
-          {/* 8. SQUARE INSET: mobile stories */}
-          <CenteredInset
-            aspectClass="aspect-[1212/700]"
-            mobileAspect="max-md:!aspect-[1212/700]"
-            ratio={1212 / 700}
-            frame={{ w: 1212, h: 700 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.phones} alt="Weyra Mobile Stories" className="bg-[#d9f5c8]" imgClassName="object-contain scale-[1.35] will-change-transform" />
-          </CenteredInset>
-
-          {/* 9. SPLIT: poster + backboard */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start">
-              <div className="relative w-full aspect-square max-md:aspect-square lg:col-start-1 lg:col-span-4 overflow-hidden">
-                <Fill src={ASSETS.poster} alt="Youth holding Weyra Poster" />
-              </div>
-              <div className="relative w-full aspect-[509/450] max-md:aspect-square lg:col-start-6 lg:col-span-7 overflow-hidden">
-                <Fill src={ASSETS.board} alt="Branded Basketball Backboard" />
-              </div>
-            </div>
-          </section>
-
-          {/* 10. CLOSING SHOWCASE: outdoor event flags */}
-          <section
-            data-header-bg="light"
-            className="block w-full pt-0 max-md:mt-[12px] pb-[var(--page-pad)] max-md:!pb-0 md:pt-0 lg:pt-[100px] lg:pb-[20px] lg:min-h-[calc(100dvh-140px)] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="relative w-full aspect-[681/391] lg:mb-[54px] overflow-hidden">
-              <Fill src={ASSETS.flags} alt="Weyra Outdoor Event Flags" imgClassName="max-md:object-[50%_50%]" />
-            </div>
-          </section>
-
-          <div className="max-md:mt-[12px]">
-            <NextProject current="weyra" />
-          </div>
         </div>
       </main>
     </div>

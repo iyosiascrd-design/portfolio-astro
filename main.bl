@@ -1,0 +1,8 @@
+bp:v1
+canvas:
+  background:
+    type: solid
+    color: "#000000"
+  backgroundEnabled: false
+---
+bp:end

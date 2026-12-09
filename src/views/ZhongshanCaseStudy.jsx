@@ -1,4 +1,8 @@
 // src/views/ZhongshanCaseStudy.jsx
+//
+// Zhongshan rebuilt on the Yimaj / Weyra / Origen layout system: full-viewport media screens with
+// 20px gaps, numbered text chapters on a 12-col grid, animated PaletteSwatches colour section.
+// The hero is unchanged.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useOutletContext } from "react-router-dom"
@@ -7,8 +11,12 @@ import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 
 import MaskRevealText from "../components/MaskRevealText"
+import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
+import PaletteSwatches from "../components/PaletteSwatches"
+import ZhongshanTablet from "../components/ZhongshanTablet"
+import ZhongshanLogoAnimation from "../components/ZhongshanLogoAnimation"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
 import { FETCH_PRIORITY_KEY } from "../lib/loadingHints"
@@ -27,9 +35,10 @@ const CS_HERO_SCRIM =
 gsap.registerPlugin(ScrollTrigger)
 
 /*
-  EDITORIAL LAYOUT SYSTEM (12-col desktop grid, 20px gutters, 1680px ceiling)
-  Calibrated to the 1512 x 982 desktop spec (1472px inner width with 20px side padding).
-  Column spans used below: 1 col = 104.33px, so 3 cols = 353, 4 = 477, 5 = 602, 6 = 726, 8 = 975.
+  FULL-SCREEN LAYOUT SYSTEM (same as Yimaj / Weyra / Origen)
+  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
+  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
+  Text chapters sit on a 12-col grid: label in cols 1–3, title from col 3, body from col 9.
 */
 
 const HERO_POS_MOBILE = "50% 30%"
@@ -40,35 +49,36 @@ const HERO_YEAR = "Completed 2025"
 const HERO_TEXT =
   "Turning the complexity of sourcing an entire building into a refined architectural brand that feels clear, tangible and trustworthy."
 
+// Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
   hero: "/zhongshan-house.jpg",
-  suppliers: "/zhongshan-logo-animation.webm",
+  logoBackground: "/zhongshan-background.jpeg", // backdrop for the coded logo animation
   logoConstruction: "/zhongshan-logo-construction.jpg",
-  book: "/zhongshan-book.jpg",
-  font: "/zhongshan-font.jpg",
   brass: "/zhongshan-brass.jpg",
-  typeTablet: "/zhongshan-type-tablet.webm",
-  color: "/zhongshan-color.webm",
+  tabletScene: "/zhongshan-type-tablet.webp",
+  tabletPlan: "/zhongshan-floorplan.webp",
+  tabletLogo: "/zhongshan-logo.svg",
+  font: "/zhongshan-font.jpg",
+  book: "/zhongshan-book.jpg",
   colorTexture: "/zhongshan-color-texture.jpg",
+  colorTexture2: "/zhongshan-color-texture2.jpg",
   hardhat: "/zhongshan-hardhat.jpg",
-  flyer: "/zhongshan-flyer.jpg",
-  cardboard: "/zhongshan-cardboard.jpg",
   screen: "/zhongshan-screen.jpg",
   poster: "/zhongshan-poster.jpg",
-  folder: "/zhongshan-folder.jpg",
+  flyer: "/zhongshan-flyer.jpg",
+  cardboard: "/zhongshan-cardboard.jpg",
   boxes: "/zhongshan-boxes.jpg",
   cargo: "/zhongshan-cargo.jpg",
+  folder: "/zhongshan-folder.jpg",
   construction: "/zhongshan-construction.jpg",
-  tiles: "/zhongshan-tiles.webm",
   wallPanel: "/zhongshan-wall-panel.jpg",
+  tiles: "/zhongshan-tiles.webm",
   floorplan: "/zhongshan-floorplan.webm",
   doors: "/zhongshan-doors.jpg",
-  bathroom: "/zhongshan-bathroom.jpg",
   kitchen: "/zhongshan-kitchen.jpg",
+  bathroom: "/zhongshan-bathroom.jpg",
   living: "/zhongshan-living.jpg",
 }
-
-const TYPE_CARD_LIVE_TEXT = false
 
 const ALL_ASSET_SRCS = Object.entries(ASSETS)
   .filter(([k]) => k !== "hero")
@@ -77,36 +87,106 @@ const ALL_ASSET_SRCS = Object.entries(ASSETS)
 const IMAGE_PRELOAD_SRCS = ALL_ASSET_SRCS.filter((src) => !isVideo(src))
 const VIDEO_SRCS = ALL_ASSET_SRCS.filter((src) => isVideo(src))
 
+const CHAPTERS = {
+  direction: [
+    "The direction was to bring the discipline of technical documentation together with the clarity of editorial design.",
+    "Rather than following the familiar visual language of trading and freight companies, I approached Zhongshan as a more considered architectural sourcing brand. The identity puts information first, using structure, typography and restrained layouts to make complex product offerings easier to navigate.",
+  ],
+  type: [
+    "Inter forms the foundation of the typographic system. Its clean, functional character works across everything from bold editorial headlines to detailed product specifications and technical tables.",
+    "The range of weights creates a clear hierarchy, helping readers move between broad ideas and technical information without losing focus.",
+  ],
+  color: [
+    "A restrained grey palette gives the materials room to speak for themselves. Deep blue introduces a sense of confidence and stability, while turquoise adds contrast and a more distinctive character.",
+    "Together, the colors create a visual system that feels technical without becoming cold, and refined without distracting from the products.",
+  ],
+  expression: [
+    "Beyond specifications and material catalogs, Zhongshan needed to communicate what those materials could become.",
+    "The brand expression moves from individual products to the spaces they help create. Through considered layouts and architectural imagery, the identity connects the technical side of sourcing with the more human ambition behind every building project.",
+  ],
+  visuals: [
+    "The 3D visuals take Zhongshan beyond product listings and into the spaces those products can help shape.",
+    "I developed architectural interiors that bring materials, finishes and furnishings together in a more complete setting. The aim was to help people see how individual sourcing decisions could come together as a finished space, making the possibilities easier to understand and evaluate.",
+  ],
+}
+
+// Colour palette for <PaletteSwatches /> — three columns of two swatches, then a gradient column.
+const PRUSSIAN_INK = "#0F192B"
+const PLATINUM_INK = "#F0F6F6"
+const ZHONGSHAN_PALETTE = [
+  [
+    { name: "Prussian Blue", hex: "#0F192B", rgb: "15, 25, 43", cmyk: "65, 42, 0, 83", ink: PLATINUM_INK },
+    { name: "Pacific Blue", hex: "#2DA1B2", rgb: "45, 161, 178", cmyk: "75, 10, 0, 30", ink: PRUSSIAN_INK },
+  ],
+  [
+    { name: "Platinum", hex: "#F0F6F6", rgb: "240, 246, 246", cmyk: "2, 0, 0, 4", ink: PRUSSIAN_INK },
+    { name: "Dust Grey", hex: "#D9D3D6", rgb: "217, 211, 214", cmyk: "0, 3, 1, 15", ink: PRUSSIAN_INK },
+  ],
+  [
+    { name: "Pale Oak", hex: "#CDC1B6", rgb: "205, 193, 182", cmyk: "0, 6, 11, 20", ink: PRUSSIAN_INK },
+    { name: "Onyx", hex: "#111214", rgb: "17, 18, 20", cmyk: "15, 10, 0, 92", ink: PLATINUM_INK },
+  ],
+  [
+    {
+      gradient:
+        "linear-gradient(to bottom, #F0F6F6 0%, #2DA1B2 39%, #0F192B 70%, #111214 100%)",
+      stops: [
+        { name: "Platinum", hex: "#F0F6F6", top: "7.7%", ink: PRUSSIAN_INK },
+        { name: "Pacific Blue", hex: "#2DA1B2", top: "36%", ink: PLATINUM_INK },
+        { name: "Prussian Blue", hex: "#0F192B", top: "64%", ink: PLATINUM_INK },
+        { name: "Onyx", hex: "#111214", top: "88%", ink: PLATINUM_INK },
+      ],
+    },
+  ],
+]
+const PALETTE_FONT = "'Inter Variable', 'InterVariable', Inter, system-ui, sans-serif"
+
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
-// Shared editorial layout tokens
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
-const HEADING_CLS = `${CS_HEADING} [text-wrap:balance] max-md:![font-size:var(--type-h2-size)] md:![font-size:var(--type-case-h2-size)] max-md:leading-none max-md:tracking-[-0.03em] lg:-mt-[0.12em]`
-const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 
-// Grid whose single row fills the section height on desktop (so images can use h-full instead of an aspect ratio)
-const FILL_GRID =
-  "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-// Plain grid sized by its content
-const FLOW_GRID = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px]"
+// Chapter typography (sentence case, large, tight), identical to Yimaj / Weyra / Origen
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
+const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
+
+// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
+const MEDIA_SCREEN =
+  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col lg:box-border"
+// Grid that stretches to fill the remaining screen height on desktop
+const FILL = "lg:flex-1 lg:min-h-0"
+const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
 
 const Img = (props) => <BaseImg placeholder={MEDIA_PLACEHOLDER} hideOnError {...props} />
 
-const Fill = ({ className = "", ...props }) => (
-  <Img className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
+const Fill = ({ className = "", parallax = false, ...props }) => (
+  <Img parallax={parallax} className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
+)
+
+// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
+const Cell = ({ className = "", top = false, children }) => (
+  <div
+    className={`relative w-full overflow-hidden ${
+      top ? "lg:self-start" : "lg:!aspect-auto lg:h-full lg:min-h-0"
+    } ${className}`}
+  >
+    {children}
+  </div>
 )
 
 function NearViewportVideoSlot({
   src,
-  alt,
+  alt = "",
   videoSrcs,
   releasedCount,
   enabled,
   rootMargin = "500px 0px",
   className = "",
   mediaClassName = "",
+  imgClassName = undefined,
   mediaProps = undefined,
-  parallax = true,
+  parallax = false,
+  fade = false,
 }) {
   const slotRef = useRef(null)
   const shouldLoad = useVideoShouldLoad({
@@ -119,13 +199,15 @@ function NearViewportVideoSlot({
   })
 
   return (
-    <div data-reveal="wipe" ref={slotRef} className={`relative isolate overflow-hidden w-full h-full ${className}`}>
+    <div data-reveal="wipe" ref={slotRef} className={`absolute inset-0 isolate overflow-hidden ${className}`}>
       {shouldLoad && (
         <Media
           src={src}
           alt={alt}
           lazy={false}
           parallax={parallax}
+          fade={fade}
+          imgClassName={imgClassName}
           mediaProps={mediaProps}
           className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${mediaClassName}`}
         />
@@ -134,114 +216,61 @@ function NearViewportVideoSlot({
   )
 }
 
-// Reusable centered pause frame for standalone wide visuals.
-// `frame` = exact desktop size from the spec ({ w, h } at 1512 x 982, 1472px content width).
-function CenteredInset({ aspectClass = "aspect-[16/9]", ratio = 16 / 9, frame, children, className = "", mobileAspect = "" }) {
-  const lg = frame
-    ? {
-        "--inset-lg-w": `min(${((frame.w / 1472) * 100).toFixed(3)}%, calc(${((frame.h / 982) * 100).toFixed(3)}dvh * ${(frame.w / frame.h).toFixed(4)}))`,
-        "--inset-lg-ar": `${frame.w} / ${frame.h}`,
-      }
-    : null
+// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
+// reveal each authored line as one unit (mode="lines" only splits plain strings).
+const titleToLines = (node) => {
+  const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
+  return React.Children.toArray(inner)
+    .map((p) => (typeof p === "string" ? p : p?.type === "br" ? "\n" : ""))
+    .join("")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n")
+}
+
+// Numbered text chapter: "01 / Brand Direction" + large title + body paragraphs
+// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
+function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
       data-header-bg="light"
-      className={`w-full py-[48px] max-md:py-[36px] lg:min-h-[100dvh] lg:py-[100px] flex flex-col lg:justify-center ${className}`}
+      className="w-full pt-[120px] pb-[72px] md:py-[140px] lg:py-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
     >
-      <div
-        className={`relative w-full ${aspectClass} ${mobileAspect} max-md:!max-w-none lg:mx-auto ${
-          frame ? "lg:![max-width:var(--inset-lg-w)] lg:![aspect-ratio:var(--inset-lg-ar)]" : ""
-        }`}
-        style={{ maxWidth: `min(82%, calc(72dvh * ${ratio.toFixed(3)}))`, ...lg }}
-      >
-        {children}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
+        <div
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+        >
+          <span>{number}</span>
+          <span>
+            {label[0]}
+            <br />
+            {label[1]}
+          </span>
+        </div>
+
+        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
+        <MaskRevealText
+          as="h2"
+          mode="lines"
+          stagger={0.1}
+          duration={0.8}
+          ease="expo.out"
+          fade={false}
+          className={`${TITLE_CLS} lg:![font-size:clamp(64px,7.6vw,136px)] md:col-start-5 md:col-span-8 lg:col-start-3 lg:col-span-9 lg:row-start-2 lg:self-center lg:!leading-[0.98]`}
+        >
+          {titleToLines(title)}
+        </MaskRevealText>
+
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+          {paragraphs.map((p, i) => (
+            <LineMaskText key={i} as="p" className={PARA_CLS}>
+              {p}
+            </LineMaskText>
+          ))}
+        </div>
       </div>
     </section>
-  )
-}
-
-function InViewGif({
-  src,
-  alt,
-  videoSrcs,
-  releasedCount,
-  videoGateEnabled,
-  className = "",
-  threshold = 0.15,
-  fit = "cover",
-  eager = false,
-}) {
-  const boxRef = useRef(null)
-  const [started, setStarted] = useState(false)
-
-  const nearVideoLoad = useVideoShouldLoad({
-    ref: boxRef,
-    src,
-    videoSrcs,
-    releasedCount,
-    enabled: isVideo(src) && videoGateEnabled,
-    rootMargin: "500px 0px",
-  })
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setStarted(true)
-      return
-    }
-
-    let warmIo
-    if (!isVideo(src)) {
-      warmIo = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            const warm = new Image()
-            warm.decoding = "async"
-            warm.src = src
-            warmIo.disconnect()
-          }
-        },
-        { rootMargin: "100% 0px" }
-      )
-      warmIo.observe(el)
-    }
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setStarted(true)
-          io.disconnect()
-        }
-      },
-      { threshold, rootMargin: isVideo(src) ? "250px 0px" : "120px 0px" }
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      warmIo?.disconnect()
-    }
-  }, [src, threshold])
-
-  const canRender = isVideo(src) ? Boolean(eager || nearVideoLoad || started) : Boolean(started || eager)
-
-  return (
-    <div data-reveal="wipe" ref={boxRef} className={`relative isolate w-full overflow-hidden ${className}`}>
-      {canRender && (
-        <Media
-          src={src}
-          alt={alt}
-          lazy={false}
-          className={
-            fit === "contain"
-              ? "absolute inset-0 w-full h-full max-w-none"
-              : "absolute -inset-px w-[calc(100%+2px)] h-[calc(100%+2px)] max-w-none object-cover scale-[1.012]"
-          }
-          {...(fit === "contain"
-            ? { imgClassName: "w-full h-full object-contain", mediaProps: { style: { objectFit: "contain", objectPosition: "center" } } }
-            : {})}
-        />
-      )}
-    </div>
   )
 }
 
@@ -343,7 +372,20 @@ export default function ZhongshanCaseStudy() {
   useCaseStudyReveal(rootRef)
   const releasedCount = useQueuedVideoIndices(VIDEO_SRCS, videoGateEnabled)
 
-  const renderVideoFill = (src, alt, { parallax = true, mediaClassName = "", rootMargin = "500px 0px" } = {}) => (
+  // Videos always fill (crop to) their frame, so the frame edge is the video edge and the 20px gaps
+  // stay exact. Without this a video can letterbox and the white bars read as extra margin.
+  const renderVideoFill = (
+    src,
+    alt = "",
+    {
+      parallax = false,
+      fade = false,
+      imgClassName = "object-cover",
+      mediaClassName = "!object-cover",
+      mediaProps = { style: { objectFit: "cover", objectPosition: "center" } },
+      rootMargin = "500px 0px",
+    } = {}
+  ) => (
     <NearViewportVideoSlot
       src={src}
       alt={alt}
@@ -352,7 +394,10 @@ export default function ZhongshanCaseStudy() {
       enabled={videoGateEnabled}
       rootMargin={rootMargin}
       parallax={parallax}
+      fade={fade}
+      imgClassName={imgClassName}
       mediaClassName={mediaClassName}
+      mediaProps={mediaProps}
     />
   )
 
@@ -423,316 +468,224 @@ export default function ZhongshanCaseStudy() {
       </section>
 
       <main className="relative z-10 w-full bg-[var(--bg-light)] px-[var(--page-pad)] max-md:overflow-x-clip">
-        <div className={`${CONTAINER} flex flex-col gap-0 md:gap-[16px] lg:gap-0`}>
-          {/* 1. SPLIT INTRO */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[80px] max-md:pt-[117px] lg:pt-[calc(var(--header-h,64px)+20px)] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div
-              className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-            >
-              <div className="lg:col-start-1 lg:col-span-5 flex flex-col gap-[72px] lg:gap-[20px] lg:justify-between">
-                <h2 className={HEADING_CLS}>
-                  Beyond finding<br /> suppliers
-                </h2>
-                <p className={`${PARA_CLS}`}>
-                  Sourcing an entire building means navigating countless suppliers, materials and decisions. The challenge was to turn that complexity into a refined architectural brand that makes the process feel clearer, more tangible and trustworthy.
-                </p>
-              </div>
+        <div className={`${CONTAINER} flex flex-col`}>
+          {/* ───────── 01 BRAND DIRECTION ───────── */}
+          <Chapter
+            number="01"
+            label={["Brand", "Direction"]}
+            title={<>Technical by nature.<br />Editorial by design.</>}
+            paragraphs={CHAPTERS.direction}
+          />
 
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-7 lg:col-span-6 overflow-hidden">
-                <Fill src={ASSETS.logoConstruction} alt="Zhongshan identity introduction" parallax={false} className="bg-[#1b1b1b]" />
-              </div>
-            </div>
+          {/* Logo animation (full screen) — built in code, loops */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[1228/624] ${FILL}`}>
+              <ZhongshanLogoAnimation background={ASSETS.logoBackground} />
+            </Cell>
           </section>
 
-          {/* 2. LOGO INSET */}
-          <CenteredInset
-            aspectClass="aspect-[1228/624]"
-            mobileAspect="max-md:!aspect-[1228/624]"
-            ratio={1228 / 624}
-            frame={{ w: 1228, h: 624 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            {renderVideoFill(ASSETS.suppliers, "Zhongshan logo animation", { rootMargin: "650px 0px", mediaClassName: "!object-cover", parallax: !isMobile })}
-          </CenteredInset>
-
-          {/* 3. TECHNICAL BY NATURE */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[72px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              Technical by<br className="md:hidden" /> nature Editorial<br className="md:hidden" /> by design
-            </h2>
-
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Inter balances bold editorial headlines with crisp, legible numbers across technical spec tables.
-            </p>
-
-            <div className={`${FLOW_GRID} lg:items-start max-md:!grid-cols-[1.25fr_1fr]`}>
-              <div className="relative w-full aspect-[477/548] max-md:order-1 lg:col-start-1 lg:col-span-4 [container-type:inline-size] overflow-hidden text-white">
-                <Fill src={ASSETS.font} alt="Inter Variable type specimen" parallax={false} />
-                {TYPE_CARD_LIVE_TEXT && (
-                  <div className="absolute inset-0 flex flex-col justify-between p-[13cqw]">
-                    <span className="block text-[4.19cqw] font-bold leading-none tracking-[-0.01em]">TYPOGRAPHY</span>
-                    <div className="flex flex-col gap-[6.8cqw]">
-                      <div className="flex flex-col gap-[3.85cqw]">
-                        <span className="block text-[2.96cqw] font-medium leading-none tracking-[-0.01em]">PRIMARY FONT</span>
-                        <span className="block text-[4.73cqw] font-bold leading-none tracking-[-0.01em]">
-                          Inter<br />Variable
-                        </span>
-                      </div>
-                      <span
-                        className="block text-[30.2cqw] font-medium leading-none tracking-[-0.01em]"
-                        style={{ fontFamily: '"Inter Variable", "InterVariable", Inter, system-ui, sans-serif' }}
-                      >
-                        Aa
-                      </span>
-                    </div>
-                    <span className="block h-[4px] w-[35cqw] bg-white" aria-hidden="true" />
-                  </div>
-                )}
-              </div>
-
-              <div className="relative w-full aspect-[602/548] max-md:aspect-[4/3] max-md:col-span-2 max-md:order-3 md:col-span-2 md:order-last lg:order-none lg:col-start-5 lg:col-span-5 overflow-hidden">
-                {renderVideoFill(ASSETS.typeTablet, "Tablet showing Sourcing Simplified", {
-                  parallax: false,
-                  mediaClassName: "object-cover",
-                })}
-              </div>
-
-              <div className="flex flex-col gap-[16px] max-md:order-2 lg:col-start-10 lg:col-span-3 lg:gap-[32px]">
-                <div className="relative w-full aspect-square max-md:aspect-auto max-md:flex-1 max-md:min-h-0 lg:aspect-[353/356] overflow-hidden">
-                  <Fill src={ASSETS.book} alt="Stack of teal Zhongshan product books" parallax={false} />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  Inter balances bold editorial headlines with crisp, legible numbers across technical spec tables.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* 4. CONTRAST WITH PURPOSE */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[150px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[54px]`}>
-              Contrast<br /> with Purpose
-            </h2>
-
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              A restrained grey palette puts the materials first, while deep blue and turquoise bring contrast and character.
-            </p>
-
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div
-                className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:col-start-1 lg:col-span-6 items-start"
-              >
-                <div className="flex flex-col gap-[24px] max-md:order-2 lg:gap-[32px]">
-                  <div className="relative w-full aspect-[348/491] max-md:aspect-[4/5] overflow-hidden">
-                    <Fill src={ASSETS.hardhat} alt="Worker in a branded Zhongshan hard hat" parallax={false} />
-                  </div>
-                  <p className={`${PARA_CLS} max-md:hidden`}>
-                    A restrained grey palette puts the materials first, while deep blue and turquoise bring contrast and character.
-                  </p>
-                </div>
-                <div className="relative w-full aspect-[351/388] max-md:aspect-[4/5] max-md:order-1 overflow-hidden">
-                  <Fill src={ASSETS.colorTexture} alt="Material samples in grey, wood and teal" parallax={false} />
-                </div>
-              </div>
-
-              <div className="max-md:order-1 md:col-span-2 lg:col-start-7 lg:col-span-6 flex justify-center lg:justify-start">
-                <InViewGif
-                  fit="contain"
-                  src={ASSETS.color}
-                  alt="Zhongshan colour palette"
-                  videoSrcs={VIDEO_SRCS}
-                  releasedCount={releasedCount}
-                  videoGateEnabled={videoGateEnabled}
-                  className="bg-transparent w-full aspect-[725.3/700] max-md:w-full max-md:max-w-[408px] max-md:aspect-[408/393.77]"
+          {/* Logo construction + brass detail (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
+                <Fill
+                  src={ASSETS.logoConstruction}
+                  alt="Zhongshan logo construction"
+                  parallax={false}
+                  className="bg-[#1b1b1b]"
                 />
-              </div>
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.brass} alt="Navy hang tag with foil logo" parallax={false} />
+              </Cell>
             </div>
           </section>
 
-          {/* 5. PRECISION IN EVERY DETAIL */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              Precision<br /> In Every Detail
-            </h2>
+          {/* ───────── 02 THE TYPOGRAPHY ───────── */}
+          <Chapter
+            number="02"
+            label={["The", "Typography"]}
+            title={<>Built on clarity<br />and precision.</>}
+            paragraphs={CHAPTERS.type}
+          />
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              A visual identity that balances the precision of architectural sourcing with the sophistication of editorial design.
-            </p>
+          {/* Tablet showing the type in use (full screen), built in code */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <ZhongshanTablet
+                sceneSrc={ASSETS.tabletScene}
+                planSrc={ASSETS.tabletPlan}
+                logoSrc={ASSETS.tabletLogo}
+                alt="Tablet showing Zhongshan: Sourcing Simplified"
+              />
+            </Cell>
+          </section>
 
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div className="flex flex-col gap-[24px] max-md:order-2 lg:col-start-1 lg:col-span-4 lg:gap-[32px]">
-                <div className="relative w-full aspect-[477/385] max-md:aspect-[816/466] overflow-hidden">
-                  <Fill src={ASSETS.brass} alt="Navy hang tag with foil logo" parallax={false} className="max-md:hidden" />
-                  <Fill src={ASSETS.folder} alt="Zhongshan catalogues" parallax={false} className="md:hidden" />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  A visual identity that balances the precision of architectural sourcing with the sophistication of editorial design.
-                </p>
-              </div>
-              <div className="relative w-full aspect-[4/3] max-md:aspect-[816/774] max-md:order-1 lg:aspect-[975/700] lg:col-start-5 lg:col-span-8 overflow-hidden">
-                <Fill src={ASSETS.flyer} alt="Brochure on stone material samples" />
-              </div>
+          {/* Inter type specimen | product books (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.font} alt="Inter Variable type specimen" parallax={false} />
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.book} alt="Stack of teal Zhongshan product books" parallax={false} />
+              </Cell>
             </div>
           </section>
 
-          {/* 6. WIDE INSET */}
-          <CenteredInset aspectClass="aspect-[1212/616]" mobileAspect="max-md:!aspect-[16/10]" ratio={1212 / 616} frame={{ w: 1212, h: 616 }} className="max-md:hidden">
-            <Fill src={ASSETS.screen} alt="Display screen: Sourcing without the guesswork" />
-          </CenteredInset>
+          {/* ───────── 03 THE COLORS ───────── */}
+          <Chapter
+            number="03"
+            label={["The", "Colors"]}
+            title={<>Contrast<br />with purpose.</>}
+            paragraphs={CHAPTERS.color}
+          />
 
-          {/* 7. SPLIT */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0">
-              <div className="relative w-full aspect-[3/4] max-md:aspect-[320/418] md:aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-1 lg:col-span-5 overflow-hidden">
+          {/* Palette (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <PaletteSwatches
+                columns={ZHONGSHAN_PALETTE}
+                backgroundSrc={ASSETS.colorTexture}
+                backgroundAlt=""
+                backgroundColor="#0F192B"
+                fontFamily={PALETTE_FONT}
+                ariaLabel="Zhongshan colour palette"
+              />
+            </Cell>
+          </section>
+
+          {/* Hard hat | material samples (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.hardhat} alt="Worker in a branded Zhongshan hard hat" parallax={false} />
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.colorTexture2} alt="Material samples in grey, wood and blue" parallax={false} />
+              </Cell>
+            </div>
+          </section>
+
+          {/* ───────── 04 BRAND EXPRESSION ───────── */}
+          <Chapter
+            number="04"
+            label={["Brand", "Expression"]}
+            title={<>Bringing it to life<br />with warmth<br />and legacy.</>}
+            paragraphs={CHAPTERS.expression}
+          />
+
+          {/* Display screen (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.screen} alt="Display screen: Sourcing without the guesswork" />
+            </Cell>
+          </section>
+
+          {/* Poster + flyer (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.poster} alt="Poster: A home is only as good as its details" />
-              </div>
-
-              <div className="md:hidden relative w-full aspect-[320/418] overflow-hidden">
-                <Fill src={ASSETS.cargo} alt="Zhongshan cargo truck" />
-              </div>
-
-              <div className="max-md:hidden relative w-full aspect-[602/450] lg:self-start lg:col-start-8 lg:col-span-5 overflow-hidden">
-                <Fill src={ASSETS.cardboard} alt="Zhongshan catalogues" />
-              </div>
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.flyer} alt="Brochure on stone material samples" />
+              </Cell>
             </div>
           </section>
 
-          {/* 8. WIDE INSET */}
-          <CenteredInset aspectClass="aspect-[1212/706]" mobileAspect="max-md:!aspect-[654/515]" ratio={1212 / 706} frame={{ w: 1212, h: 706 }} className="max-md:!py-0 max-md:mt-[12px]">
-            <Fill src={ASSETS.cardboard} alt="Zhongshan catalogues" className="md:hidden" />
-            <Fill src={ASSETS.folder} alt="Person carrying a Zhongshan folder" className="max-md:hidden" />
-          </CenteredInset>
+          {/* Catalogues (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.cardboard} alt="Zhongshan catalogues" />
+            </Cell>
+          </section>
 
-          {/* 9. SPLIT */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start">
-              <div className="md:hidden col-span-2 relative w-full aspect-[654/576] overflow-hidden">
-                <Fill src={ASSETS.construction} alt="Construction hoarding with interior renders" />
-              </div>
-
-              <div className="relative w-full aspect-[3/4] max-md:aspect-[320/418] md:aspect-[602/452] lg:self-start lg:col-start-1 lg:col-span-5 overflow-hidden">
+          {/* Branded boxes + cargo truck (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.boxes} alt="Branded boxes in a warehouse" />
-              </div>
-
-              <div className="md:hidden relative w-full aspect-[320/418] overflow-hidden">
-                <Fill src={ASSETS.brass} alt="Zhongshan embossed brand detail" />
-              </div>
-
-              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[602/862] lg:col-start-8 lg:col-span-5 overflow-hidden">
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.cargo} alt="Zhongshan cargo truck" />
-              </div>
+              </Cell>
             </div>
           </section>
 
-          {/* 10. WIDE INSET (1212 x 616) — desktop/tablet */}
-          <CenteredInset
-            aspectClass="aspect-[1212/616]"
-            ratio={1212 / 616}
-            frame={{ w: 1212, h: 616 }}
-            className="max-md:hidden"
-          >
-            <Fill src={ASSETS.construction} alt="Construction hoarding with interior renders" />
-          </CenteredInset>
+          {/* Folder (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.folder} alt="Person carrying a Zhongshan folder" />
+            </Cell>
+          </section>
 
-          {/* 11. 3D RENDERS THAT FEEL REAL */}
-          <section
-            data-header-bg="light"
-            className="block w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[72px] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              3D Renders<br /> That Feel Real
-            </h2>
+          {/* ───────── 05 3D VISUALS ───────── */}
+          <Chapter
+            number="05"
+            label={["3D", "Visuals"]}
+            title={<>Making the<br />possibilities tangible.</>}
+            paragraphs={CHAPTERS.visuals}
+          />
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              A visual identity that balances the precision of architectural sourcing with the sophistication of editorial design.
-            </p>
+          {/* Construction hoarding with interior renders (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.construction} alt="Construction hoarding with interior renders" />
+            </Cell>
+          </section>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0">
-              <div className="relative w-full aspect-[4/3] max-md:aspect-square lg:aspect-auto lg:h-full lg:min-h-0 max-md:order-2 md:col-span-2 lg:col-start-1 lg:col-span-8 overflow-hidden">
-                <Fill src={ASSETS.wallPanel} alt="3D render of the building" />
-              </div>
-              <div className="w-full flex flex-col gap-[24px] max-md:order-1 md:col-span-2 lg:col-start-9 lg:col-span-4 lg:gap-[32px] lg:self-stretch">
-                <div className="relative w-full aspect-[4/3] max-md:aspect-[816/642] lg:aspect-[477/404] overflow-hidden">
-                  {renderVideoFill(ASSETS.tiles, "3D render detail", {
-                    parallax: false,
-                    mediaClassName: "w-full h-full object-cover scale-[1.05]",
-                  })}
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  A visual identity that balances the precision of architectural sourcing with the sophistication of editorial design.
-                </p>
-              </div>
+          {/* Wall panel + tiles (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.wallPanel} alt="3D render of a wall panel" />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                {/* The tiles video has thin blank margins baked into its left/right edges; a 5% scale crops them
+                    so the video reaches the frame edges and the 20px gap stays exact. */}
+                {renderVideoFill(ASSETS.tiles, "3D render of tiles", {
+                  mediaClassName: "!object-cover scale-[1.05]",
+                })}
+              </Cell>
             </div>
           </section>
 
-          {/* 12. WIDE INSET (1212 x 647): Sourcing with ease isometric floorplan */}
-          <CenteredInset
-            aspectClass="aspect-[1212/647]"
-            ratio={1212 / 647}
-            frame={{ w: 1212, h: 647 }}
-            mobileAspect="max-md:!aspect-[816/480]"
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            {renderVideoFill(ASSETS.floorplan, "3D render, wide view", { parallax: !isMobile })}
-          </CenteredInset>
-
-          {/* 13. FULL-WIDTH DOORS SHOWCASE */}
-          <section
-            data-header-bg="light"
-            className="block w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[72px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <div className="relative w-full aspect-[4/3] max-md:aspect-[816/596] lg:aspect-[1472/784] overflow-hidden">
-              <Fill src={ASSETS.doors} alt="Zhongshan full-width doors render" />
-            </div>
+          {/* Isometric floorplan (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              {renderVideoFill(ASSETS.floorplan, "Isometric floorplan render")}
+            </Cell>
           </section>
 
-          {/* 14. SPLIT: Kitchen & Bathroom 3D renders */}
-          <section
-            data-header-bg="light"
-            className="block w-full pt-0 max-md:mt-[12px] lg:pb-[20px] lg:flex lg:flex-col"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start">
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-2 md:order-2 lg:order-none lg:aspect-[726/962] lg:col-start-1 lg:col-span-6 overflow-hidden">
+          {/* Doors (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.doors} alt="Zhongshan doors render" />
+            </Cell>
+          </section>
+
+          {/* Kitchen + bathroom (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.kitchen} alt="Kitchen render" />
-              </div>
-
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/542] max-md:order-1 md:order-1 lg:order-none lg:aspect-[723/633] lg:col-start-7 lg:col-span-6 overflow-hidden">
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.bathroom} alt="Bathroom render" />
-              </div>
+              </Cell>
             </div>
           </section>
 
-          {/* 15. CLOSING SHOWCASE (1472 x 724, 54px gap above NextProject): living room */}
-          <section
-            data-header-bg="light"
-            className="block w-full pt-0 max-md:mt-[12px] pb-[var(--page-pad)] max-md:!pb-0 md:pt-0 lg:pt-[100px] lg:pb-[20px] lg:min-h-[calc(100dvh-140px)] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="relative w-full aspect-[1472/724] max-md:!aspect-[816/492] lg:mb-[54px] overflow-hidden">
-              <Fill src={ASSETS.living} alt="Zhongshan closing showcase" />
+          {/* Living room + Back / Next share the final screen */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.living} alt="Zhongshan living room render" />
+            </Cell>
+            <div className="shrink-0">
+              <NextProject current="zhongshan" />
             </div>
           </section>
-
-          <div className="max-md:mt-[12px]">
-            <NextProject current="zhongshan" />
-          </div>
         </div>
       </main>
     </div>

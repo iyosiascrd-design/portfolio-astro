@@ -1,4 +1,7 @@
 // src/pages/OrigenCaseStudy.jsx
+//
+// Origen rebuilt on the Weyra layout system: full-viewport media screens with 20px gaps,
+// numbered text chapters on a 12-col grid.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useOutletContext } from "react-router-dom"
@@ -7,8 +10,11 @@ import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 
 import MaskRevealText from "../components/MaskRevealText"
+import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
+import OrigenTypeSpecimen from "../components/OrigenTypeSpecimen"
+import PaletteSwatches from "../components/PaletteSwatches"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
 import { FETCH_PRIORITY_KEY } from "../lib/loadingHints"
@@ -21,32 +27,37 @@ import { CS_HEADING, CS_PARA, CS_HERO_PARA, CS_HERO_SCRIM } from "../lib/caseStu
 gsap.registerPlugin(ScrollTrigger)
 
 /*
-  EDITORIAL LAYOUT SYSTEM (12-col desktop grid, 20px gutters, 1680px ceiling)
-  Calibrated to the 1512 x 982 desktop spec (1472px inner width with 20px side padding).
+  FULL-SCREEN LAYOUT SYSTEM (same as Weyra)
+  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
+  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
+  Text chapters sit on a 12-col grid: label in cols 1–4, title from col 5, body from col 7.
 */
 
 const HERO_POS_MOBILE = "50% 30%"
 const HERO_POS_DESKTOP = "50% 50%"
 
+const HERO_TEXT =
+  "Designing Origen’s brand identity and packaging to stand out with a distinctive, premium look in Spain’s sea of minimalist coffee brands."
+
+// Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
   hero: "/origen-hero.jpg",
-  beans: "/origen-hero.webm",
+  beans: "/origen-logo 2.mp4",
   construction1: "/origen-logo-constuction%201.jpg",
   construction2: "/origen-logo-constuction%202.jpg",
-  type: "/origen-type.webm",
   typeTreatment: "/origen-type-treatment.webm",
+  billboard: "/origen-billboard.jpg",
+  paletteBg: "/origen-landscape.jpg",
   packaging: "/origen-packaging.jpg",
-  color: "/origen-color.mp4",
-  iced: "/orgien-icedcoffee.jpg",
-  pouchWood: "/origen-pouch-wood.jpg",
+  iced: "/origen-coldbrew.jpg",
   box: "/origen-box.jpg",
   cup: "/origen-cup-mockup.jpg",
+  tote: "/origen-totebag.jpg",
+  pouchWood: "/origen-pouch-wood.jpg",
+  barista: "/origen-barista.jpg",
   wax: "/origen-wax.jpg",
   wallposter: "/origen-wallposter.jpg",
-  tote: "/origen-totebag.jpg",
-  barista: "/origen-barista.jpg",
   mountain: "/origen-mountain.jpg",
-  billboard: "/origen-billboard.jpg",
 }
 
 const ALL_ASSET_SRCS = Object.entries(ASSETS)
@@ -54,17 +65,63 @@ const ALL_ASSET_SRCS = Object.entries(ASSETS)
   .map(([, v]) => v)
 
 const IMAGE_PRELOAD_SRCS = ALL_ASSET_SRCS.filter((src) => !isVideo(src))
-const VIDEO_SRCS = [ASSETS.beans, ASSETS.type, ASSETS.typeTreatment, ASSETS.color].filter((src) => isVideo(src))
+const VIDEO_SRCS = ALL_ASSET_SRCS.filter((src) => isVideo(src))
 
-const HERO_TEXT =
-  "Designing Origen’s brand identity and packaging to stand out with a distinctive, premium look in Spain’s sea of minimalist coffee brands."
+const CHAPTERS = {
+  symbol: [
+    "Origen takes its identity from the place where coffee began, but looks towards how it is enjoyed today.",
+    "Rather than relying on familiar Ethiopian motifs or traditional visual references, I approached the brand through a more contemporary lens. The direction brings together heritage, considered typography and a restrained visual language, allowing the coffee’s origin to become part of the brand’s character.",
+  ],
+  type: [
+    "Cormorant Garamond brings an editorial quality to the identity. Its expressive serif forms add a sense of history and craftsmanship, giving Origen a distinctive character.",
+    "DM Sans balances this with a more functional voice. Used across product information, origin details and roasting profiles, it keeps the communication clear and easy to navigate.",
+    "Together, the typefaces create a balance between heritage and modernity.",
+  ],
+  color: [
+    "The palette takes inspiration from the warmth and natural character of Ethiopia’s coffee-growing landscapes.",
+    "Earthy tones give the identity depth and familiarity, while the more restrained combinations keep it feeling contemporary. The result is a palette that connects Origen to its origins without relying on obvious cultural references.",
+  ],
+  expression: [
+    "Origen brings Ethiopian coffee heritage into a contemporary brand experience. From its typography to its packaging, every element works towards the same idea: celebrating where coffee comes from while presenting it in a way that feels relevant today.",
+  ],
+}
+
+// Colour palette for <PaletteSwatches /> — [top swatch, bottom swatch] per column.
+const ORIGEN_PALETTE = [
+  [
+    { name: "Dark Green", hex: "#252510", rgb: "37, 37, 16", cmyk: "66, 59, 81, 74", ink: "#FFFFFF" },
+    { name: "Moss Green", hex: "#575927", rgb: "87, 89, 39", cmyk: "59, 47, 99, 36", ink: "#FFFFFF" },
+  ],
+  [
+    { name: "Beige", hex: "#F1EED7", rgb: "241, 238, 215", cmyk: "0, 1, 11, 5", ink: "#8A8B5A" },
+    { name: "Khaki", hex: "#8E8864", rgb: "142, 136, 100", cmyk: "44, 38, 66, 9", ink: "#FFFFFF" },
+  ],
+  [
+    { name: "White", hex: "#FFFFFF", rgb: "255, 255, 255", cmyk: "0, 0, 0, 0", ink: "#000000" },
+    { name: "Lime Green", hex: "#D2D254", rgb: "210, 210, 84", cmyk: "21, 7, 82, 0", ink: "#000000" },
+  ],
+  [
+    { name: "Cherry Red", hex: "#C04436", rgb: "192, 68, 54", cmyk: "0, 65, 72, 25", ink: "#FFFFFF" },
+    { name: "Black", hex: "#000000", rgb: "0, 0, 0", cmyk: "0, 0, 0, 100", ink: "#C7C446" },
+  ],
+]
+const PALETTE_FONT = "'DM Sans', system-ui, sans-serif"
 
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
-// Shared editorial layout tokens
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
-const HEADING_CLS = `${CS_HEADING} [text-wrap:balance] max-md:![font-size:var(--type-h2-size)] md:![font-size:var(--type-case-h2-size)] max-md:leading-none max-md:tracking-[-0.03em] lg:-mt-[0.12em]`
-const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
+
+// Chapter typography (sentence case, large, tight), identical to Weyra
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
+const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
+
+// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
+const MEDIA_SCREEN =
+  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
+// Grid that stretches to fill the remaining screen height on desktop
+const FILL = "lg:flex-1 lg:min-h-0"
+const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
 
 const Img = (props) => <BaseImg placeholder={MEDIA_PLACEHOLDER} hideOnError {...props} />
 
@@ -72,9 +129,20 @@ const Fill = ({ className = "", ...props }) => (
   <Img className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
 )
 
+// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
+const Cell = ({ className = "", top = false, children }) => (
+  <div
+    className={`relative w-full overflow-hidden ${
+      top ? "lg:self-start" : "lg:!aspect-auto lg:h-full lg:min-h-0"
+    } ${className}`}
+  >
+    {children}
+  </div>
+)
+
 function NearViewportVideoSlot({
   src,
-  alt,
+  alt = "",
   videoSrcs,
   releasedCount,
   enabled,
@@ -97,7 +165,7 @@ function NearViewportVideoSlot({
   })
 
   return (
-    <div data-reveal="wipe" ref={slotRef} className={`relative isolate overflow-hidden w-full h-full ${className}`}>
+    <div data-reveal="wipe" ref={slotRef} className={`absolute inset-0 isolate overflow-hidden ${className}`}>
       {shouldLoad && (
         <Media
           src={src}
@@ -114,107 +182,61 @@ function NearViewportVideoSlot({
   )
 }
 
-// Reusable centered pause frame for standalone wide visuals.
-// `frame` = exact desktop size from the spec ({ w, h } at 1512 x 982, 1472px content width).
-function CenteredInset({ aspectClass = "aspect-[16/9]", ratio = 16 / 9, frame, children, className = "", mobileAspect = "" }) {
-  const lg = frame
-    ? {
-        "--inset-lg-w": `min(${((frame.w / 1472) * 100).toFixed(3)}%, calc(${((frame.h / 982) * 100).toFixed(3)}dvh * ${(frame.w / frame.h).toFixed(4)}))`,
-        "--inset-lg-ar": `${frame.w} / ${frame.h}`,
-      }
-    : null
+// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
+// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
+// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
+// reveal each authored line as one unit (mode="lines" only splits plain strings).
+const titleToLines = (node) => {
+  const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
+  return React.Children.toArray(inner)
+    .map((p) => (typeof p === "string" ? p : p?.type === "br" ? "\n" : ""))
+    .join("")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n")
+}
+
+function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
       data-header-bg="light"
-      className={`w-full py-[48px] max-md:pt-[88px] max-md:pb-[68px] lg:min-h-[100dvh] lg:py-[100px] flex flex-col lg:justify-center ${className}`}
+      className="w-full pt-[120px] pb-[72px] md:py-[140px] lg:py-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
     >
-      <div
-        className={`relative w-full ${aspectClass} ${mobileAspect} max-md:!max-w-none lg:mx-auto ${
-          frame ? "lg:![max-width:var(--inset-lg-w)] lg:![aspect-ratio:var(--inset-lg-ar)]" : ""
-        }`}
-        style={{ maxWidth: `min(82%, calc(72dvh * ${ratio.toFixed(3)}))`, ...lg }}
-      >
-        {children}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
+        <div
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+        >
+          <span>{number}</span>
+          <span>
+            {label[0]}
+            <br />
+            {label[1]}
+          </span>
+        </div>
+
+        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
+        <MaskRevealText
+          as="h2"
+          mode="lines"
+          stagger={0.1}
+          duration={0.8}
+          ease="expo.out"
+          fade={false}
+          className={`${TITLE_CLS} lg:![font-size:clamp(64px,7.6vw,136px)] md:col-start-5 md:col-span-8 lg:col-start-3 lg:col-span-9 lg:row-start-2 lg:self-center lg:!leading-[0.98]`}
+        >
+          {titleToLines(title)}
+        </MaskRevealText>
+
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+          {paragraphs.map((p, i) => (
+            <LineMaskText key={i} as="p" className={PARA_CLS}>
+              {p}
+            </LineMaskText>
+          ))}
+        </div>
       </div>
     </section>
-  )
-}
-
-function InViewGif({
-  src,
-  alt,
-  videoSrcs,
-  releasedCount,
-  videoGateEnabled,
-  className = "",
-  mediaClassName = "",
-  threshold = 0.35,
-  eager = false,
-}) {
-  const boxRef = useRef(null)
-  const [started, setStarted] = useState(false)
-
-  const nearVideoLoad = useVideoShouldLoad({
-    ref: boxRef,
-    src,
-    videoSrcs,
-    releasedCount,
-    enabled: isVideo(src) && videoGateEnabled,
-    rootMargin: "500px 0px",
-  })
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setStarted(true)
-      return
-    }
-
-    let warmIo
-    if (!isVideo(src)) {
-      warmIo = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            const warm = new Image()
-            warm.decoding = "async"
-            warm.src = src
-            warmIo.disconnect()
-          }
-        },
-        { rootMargin: "100% 0px" }
-      )
-      warmIo.observe(el)
-    }
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setStarted(true)
-          io.disconnect()
-        }
-      },
-      { threshold, rootMargin: isVideo(src) ? "250px 0px" : "0px" }
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      warmIo?.disconnect()
-    }
-  }, [src, threshold])
-
-  const canRender = isVideo(src) ? Boolean(eager || nearVideoLoad || started) : Boolean(started || eager)
-
-  return (
-    <div data-reveal="wipe" ref={boxRef} className={`relative isolate w-full overflow-hidden ${className}`}>
-      {canRender && (
-        <Media
-          src={src}
-          alt={alt}
-          lazy={false}
-          className={`absolute -inset-px w-[calc(100%+2px)] h-[calc(100%+2px)] max-w-none object-cover scale-[1.012] ${mediaClassName}`}
-        />
-      )}
-    </div>
   )
 }
 
@@ -264,7 +286,6 @@ export default function OrigenCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -273,7 +294,6 @@ export default function OrigenCaseStudy() {
     return () => ctx.revert()
   }, [heroReady])
 
-  // Meta row fade + unified GSAP scroll-arrow cue
   useEffect(() => {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -290,8 +310,6 @@ export default function OrigenCaseStudy() {
     return () => ctx.revert()
   }, [ready])
 
-  // Heavy non-critical work (idle image preload, video queue, ScrollTrigger refresh) waits until the
-  // hero intro has finished, so it can't steal frames from the slide-up / scale-in.
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
@@ -299,7 +317,6 @@ export default function OrigenCaseStudy() {
     return () => clearTimeout(t)
   }, [heroReady])
 
-  // Refresh ScrollTrigger when page settles or mobile/desktop layout switches
   useEffect(() => {
     if (!ready || !introSettled) return
     const t = gsap.delayedCall(0.3, () => ScrollTrigger.refresh())
@@ -318,7 +335,7 @@ export default function OrigenCaseStudy() {
 
   const renderVideoFill = (
     src,
-    alt,
+    alt = "",
     { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", rootMargin = "500px 0px" } = {}
   ) => (
     <NearViewportVideoSlot
@@ -342,11 +359,11 @@ export default function OrigenCaseStudy() {
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,env(safe-area-inset-bottom))_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
+        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,env(safe-area-inset-bottom))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <Media
           src={ASSETS.hero}
-          alt="Origen latte in a ceramic cup"
+          alt=""
           mediaProps={{ "data-hero-img": "", ...HERO_IMG_PROPS, [FETCH_PRIORITY_KEY]: "high" }}
           className="absolute inset-0 w-full h-full object-cover [object-position:var(--hero-pos-m)] md:[object-position:var(--hero-pos-d)] z-0 will-change-transform"
         />
@@ -395,84 +412,65 @@ export default function OrigenCaseStudy() {
       </section>
 
       <main className="relative z-10 w-full bg-[var(--bg-light)] px-[var(--page-pad)] max-md:overflow-x-clip">
-        <div className={`${CONTAINER} flex flex-col gap-0 md:gap-[16px] lg:gap-0`}>
-          {/* 1. SPLIT INTRO: heading top-left, copy bottom-left (cols 1-5); construction1 (723 x 862) right (cols 7-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[80px] max-md:pt-[117px] lg:pt-[calc(var(--header-h,64px)+20px)] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div
-              className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-            >
-              <div className="lg:col-start-1 lg:col-span-5 flex flex-col gap-[72px] lg:gap-[20px] lg:justify-between lg:-mb-[4.5px]">
-                <h2 className={HEADING_CLS}>
-                  Born in the<br /> Highlands
-                </h2>
-                <p className={`${PARA_CLS}`}>
-                  Premium coffee shelves are full of the same quiet minimalism and no emphasis on origin. But Origen’s coffee comes from Ethiopia, coffee’s birthplace. So the identity had to look Ethiopian, not generic, and still hold its own on a Spanish specialty shelf.
-                </p>
-              </div>
+        <div className={`${CONTAINER} flex flex-col`}>
+          {/* ───────── 01 THE SYMBOL ───────── */}
+          <Chapter
+            number="01"
+            label={["The", "Symbol"]}
+            title={<>Tradition<br />made functional.</>}
+            paragraphs={CHAPTERS.symbol}
+          />
 
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[816/1038.6] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-7 lg:col-span-6">
+          {/* Beans logo animation (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              {renderVideoFill(ASSETS.beans, "", {
+                rootMargin: "650px 0px",
+                mediaClassName: "!object-cover",
+              })}
+            </Cell>
+          </section>
+
+          {/* Logo construction (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
                 <Fill
                   src={ASSETS.construction1}
-                  alt="Kaldi’s goat + Origen + coffee bean"
+                  alt=""
                   parallax={false}
                   className="bg-[#2a1810]"
                 />
-              </div>
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.construction2} alt="" parallax={false} />
+              </Cell>
             </div>
           </section>
 
-          {/* 2. BEANS LOGO ANIMATION INSET (1224 x 581) */}
-          <CenteredInset
-            aspectClass="aspect-[1224/581]"
-            mobileAspect="max-md:!aspect-[816/502]"
-            ratio={1224 / 581}
-            frame={{ w: 1224, h: 581 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            {renderVideoFill(ASSETS.beans, "Origen logo over roasted coffee beans", {
-              rootMargin: "650px 0px",
-              mediaClassName: "object-cover",
-            })}
-          </CenteredInset>
+          {/* ───────── 02 THE TYPOGRAPHY ───────── */}
+          <Chapter
+            number="02"
+            label={["The", "Typography"]}
+            title={<>Heritage in<br />every letter.</>}
+            paragraphs={CHAPTERS.type}
+          />
 
-          {/* 3. HERITAGE MEETS MODERNITY */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              Heritage Meets<br /> Modernity
-            </h2>
+          {/* Drip box (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.box} alt="" />
+            </Cell>
+          </section>
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Cormorant Garamond brings historical weight and editorial elegance, while DM Sans anchors origin specs with crisp clarity.
-            </p>
-
-            <div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start max-md:!grid-cols-1"
-            >
-              {/* Left: Cormorant Garamond & DM Sans specimen (cols 1-5) */}
-              <div className="relative w-full aspect-[7/8] max-md:aspect-[816/744] max-md:order-1 lg:aspect-[600.45/547.5] lg:col-start-1 lg:col-span-5 lg:row-start-1">
-                {renderVideoFill(
-                  ASSETS.type,
-                  "Cormorant Garamond and DM Sans type specimen over coffee beans",
-                  {
-                    parallax: false,
-                    fade: true,
-                    imgClassName: "object-cover",
-                    mediaClassName: "!object-cover",
-                  }
-                )}
-              </div>
-
-              {/* Center: typography treatment over pouring coffee (cols 6-9) */}
-              <div className="relative w-full aspect-[7/8] max-md:aspect-[816/748] max-md:order-3 md:col-span-2 md:order-last lg:order-none lg:col-start-6 lg:col-span-4 lg:aspect-[476/548] lg:row-start-1">
+          {/* Left: type treatment over billboard | Right: type specimen (full height) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <div className="flex flex-col gap-[12px] md:gap-[16px] lg:gap-[20px] lg:h-full lg:min-h-0">
+              <Cell className="aspect-[726/481] lg:!aspect-auto lg:flex-1 lg:min-h-0">
                 {renderVideoFill(
                   ASSETS.typeTreatment,
-                  "Taste the difference typography treatment over pouring coffee",
+                  "",
                   {
                     parallax: false,
                     fade: true,
@@ -480,186 +478,107 @@ export default function OrigenCaseStudy() {
                     mediaClassName: "!object-cover",
                   }
                 )}
+              </Cell>
+                <Cell className="aspect-[726/471] lg:!aspect-auto lg:flex-1 lg:min-h-0">
+                  <Fill src={ASSETS.billboard} alt="" />
+                </Cell>
               </div>
 
-              {/* Right: wax seal + caption (cols 10-12) */}
-              <div className="flex flex-col gap-[16px] max-md:hidden lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:gap-[32px]">
-                <div className="relative w-full aspect-square lg:aspect-[353/356]">
-                  <Fill src={ASSETS.wax} alt="Origen wax seal" parallax={false} />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  Cormorant Garamond brings historical weight and editorial elegance, while DM Sans provides a clean, modern counterweight across labels and origin specs.
-                </p>
-              </div>
+              <Cell className="aspect-[726/962]">
+                <OrigenTypeSpecimen />
+              </Cell>
             </div>
           </section>
 
-          {/* 4. HIGHLAND INSPIRED COLOR */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[186px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[54px]`}>
-              Highland<br /> Inspired Color
-            </h2>
+          {/* ───────── 03 THE COLORS ───────── */}
+          <Chapter
+            number="03"
+            label={["The", "Colors"]}
+            title={<>Drawn from<br />the highlands</>}
+            paragraphs={CHAPTERS.color}
+          />
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Rooted in the warmth and character of its highland origin rather than sterile minimalism.
-            </p>
-
-            <div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] max-md:!gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start"
-            >
-              {/* Left (cols 1-6): colour palette */}
-              <div className="w-full isolate overflow-hidden bg-transparent max-md:order-1 md:col-span-2 lg:col-start-1 lg:col-span-6">
-                <InViewGif
-                  src={ASSETS.color}
-                  alt="Origen colour palette"
-                  videoSrcs={VIDEO_SRCS}
-                  releasedCount={releasedCount}
-                  videoGateEnabled={videoGateEnabled}
-                  className="bg-transparent w-full aspect-[725/597] max-md:!w-[408px] max-md:!h-[393.77px] max-md:!aspect-auto lg:aspect-auto lg:h-[722px]"
-                  mediaClassName="max-md:!object-cover max-md:scale-100"
-                />
-              </div>
-
-              {/* Right (cols 7-12): landscape billboard + caption */}
-              <div className="flex flex-col gap-[24px] max-md:gap-[12px] max-md:order-2 md:col-span-2 lg:col-start-7 lg:col-span-6 lg:gap-[32px] lg:self-stretch">
-                <div className="relative w-full aspect-[4/3] max-md:aspect-[816/502] lg:aspect-[721/460]">
-                  <Fill
-                    src={ASSETS.billboard}
-                    alt="Origen billboard in a wildflower meadow: Coffee from the source"
-                    parallax={false}
-                    className="bg-[#26301c]"
-                  />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  While competitors defaulted to sterile minimalism, we rooted the brand in the warmth and history of its original landscape.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* 5. A PREMIUM PRESENCE:
-              Mobile: heading -> full-width iced -> full-width pouchWood (matches screenshot 10)
-              Desktop: iced (left) | pouchWood (right) at ~555px height */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[54px]`}>
-              A Premium<br /> Presence
-            </h2>
-
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              In a Spanish coffee market full of quiet minimalism, Origen stands out with rich texture, deep greens and a confident mark, so it feels premium on the shelf, in the cup and in the hand.
-            </p>
-
-            <div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-end"
-            >
-              <div className="relative w-full aspect-[340/308] max-md:aspect-[816/648] max-md:order-1 md:aspect-auto md:h-[555px] lg:col-start-1 lg:col-span-6">
-                <Fill src={ASSETS.iced} alt="Origen iced coffee on a branded coaster" />
-              </div>
-              <div className="relative w-full aspect-[340/308] max-md:aspect-[816/543] max-md:order-2 md:aspect-auto md:h-[555px] lg:col-start-7 lg:col-span-6">
-                <Fill src={ASSETS.pouchWood} alt="Hand holding an Origen coffee pouch on a wooden shelf" />
-              </div>
-            </div>
-          </section>
-
-          {/* 6. SINGLE CENTERED BARISTA SHOWCASE:
-              Mobile: portrait barista (matches screenshot 11 top)
-              Desktop: 478 x 632 centered */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:hidden lg:py-[150px] lg:min-h-[100dvh] flex flex-col items-center justify-center"
-          >
-            <div className="relative w-full max-w-[478px] max-md:!max-w-[56%] max-md:mx-auto aspect-[478/632] max-md:aspect-[348/503]">
-              <Fill src={ASSETS.barista} alt="Barista wearing an Origen t-shirt" />
-            </div>
-          </section>
-
-          {/* 7. WALL POSTERS INSET:
-              Mobile: square/slightly wide posters frame below barista (matches screenshot 11 bottom)
-              Desktop: 1182 x 724 inset */}
-          <CenteredInset
-            aspectClass="aspect-[1182/724]"
-            mobileAspect="max-md:!aspect-[816/760]"
-            ratio={1182 / 724}
-            frame={{ w: 1182, h: 724 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill
-              src={ASSETS.wallposter}
-              alt="Three Origen wall posters"
-              imgClassName="max-md:object-[50%_50%]"
-            />
-          </CenteredInset>
-
-          {/* 8. PACKAGING + DRIP BOX + CUP SEQUENCE:
-              Mobile: portrait packaging -> full-width drip box -> portrait cup (matches screenshot 12)
-              Desktop: drip box inset (1182 x 782) followed by cup (left) | packaging (right) */}
-          <CenteredInset
-            aspectClass="aspect-[1182/782]"
-            mobileAspect="max-md:!aspect-[816/560]"
-            ratio={1182 / 782}
-            frame={{ w: 1182, h: 782 }}
-            className="max-md:hidden"
-          >
-            <Fill src={ASSETS.box} alt="Origen drip coffee box: Where coffee began" />
-          </CenteredInset>
-
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col"
-          >
-            <div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] max-md:grid-cols-2 lg:gap-x-[20px] lg:flex-1 lg:items-start"
-            >
-              {/* Mobile-only beat 1: portrait packaging */}
-              <div className="md:hidden relative w-full aspect-[275/432] max-md:order-1">
-                <Fill src={ASSETS.packaging} alt="Hands holding two Origen coffee pouches" />
-              </div>
-
-              {/* Mobile-only beat 1b: barista beside packaging */}
-              <div className="md:hidden relative w-full aspect-[275/432] max-md:order-2">
-                <Fill src={ASSETS.barista} alt="Barista wearing an Origen t-shirt" />
-              </div>
-
-              {/* Mobile-only beat 2: full-width drip box */}
-              <div className="md:hidden col-span-2 relative w-full aspect-[575/520] max-md:order-3">
-                <Fill src={ASSETS.box} alt="Origen drip coffee box: Where coffee began" />
-              </div>
-
-              {/* Desktop / Tablet left: cup */}
-              <div className="max-md:hidden relative w-full aspect-[4/3] lg:aspect-[726/486] lg:self-start lg:col-start-1 lg:col-span-6">
-                <Fill src={ASSETS.cup} alt="Origen paper cup under an espresso machine" />
-              </div>
-
-              {/* Desktop / Tablet right: packaging */}
-              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[602/862] lg:self-start lg:col-start-8 lg:col-span-5">
-                <Fill src={ASSETS.packaging} alt="Hands holding two Origen coffee pouches" />
-              </div>
-            </div>
-          </section>
-
-          {/* 9. CLOSING MOUNTAIN SHOWCASE (1472 x 724, 54px gap above NextProject) */}
-          <section
-            data-header-bg="light"
-            className="w-full pb-[var(--page-pad)] max-md:mt-[12px] max-md:!pb-0 lg:pt-[100px] lg:pb-[20px] lg:min-h-[calc(100dvh-140px)] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="relative w-full aspect-[1472/724] max-md:aspect-[575/612] lg:mb-[54px]">
-              <Fill
-                src={ASSETS.mountain}
-                alt="Origen coffee sachets over Ethiopian highland mountains"
-                imgClassName="max-md:object-[50%_50%]"
+          {/* Palette (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[4/3] ${FILL}`}>
+              <PaletteSwatches
+                columns={ORIGEN_PALETTE}
+                backgroundSrc={ASSETS.paletteBg}
+                backgroundAlt=""
+                backgroundColor="#252510"
+                fontFamily={PALETTE_FONT}
+                ariaLabel="Origen colour palette"
               />
+            </Cell>
+          </section>
+
+          {/* Packaging + iced coffee (both full height) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.packaging} alt="" />
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.iced} alt="" />
+              </Cell>
             </div>
           </section>
 
-          <div className="max-md:mt-[12px]">
-            <NextProject current="origen" />
-          </div>
+          {/* ───────── 04 THE BRAND EXPRESSION ───────── */}
+          <Chapter
+            number="04"
+            label={["The", "Brand Expression"]}
+            title={<>From the source, <br />with character.</>}
+            paragraphs={CHAPTERS.expression}
+          />
+
+          {/* Mountain (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.mountain} alt="" imgClassName="max-md:object-[50%_50%]" />
+            </Cell>
+          </section>
+
+          {/* Cup + tote bag (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.cup} alt="" />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.tote} alt="" />
+              </Cell>
+            </div>
+          </section>
+
+          {/* Pouch on wooden shelf (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.pouchWood} alt="" />
+            </Cell>
+          </section>
+
+          {/* Barista + wax seal (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.barista} alt="" />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.wax} alt="" />
+              </Cell>
+            </div>
+          </section>
+
+          {/* Wall posters + Back / Next share the final screen */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.wallposter} alt="" imgClassName="max-md:object-[50%_50%]" />
+            </Cell>
+            <div className="shrink-0">
+              <NextProject current="origen" />
+            </div>
+          </section>
         </div>
       </main>
     </div>

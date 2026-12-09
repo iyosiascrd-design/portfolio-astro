@@ -24,6 +24,9 @@ export default function MaskRevealText({
     linesFrom,
     delay = 0,
     stagger = 0.05,
+    duration = 1.2,
+    ease = "power3.out",
+    fade = true, // false = pure mask slide (no opacity), as in Osmo's masked reveal
     active,
     className = "",
 }) {
@@ -78,25 +81,29 @@ export default function MaskRevealText({
         const el = containerRef.current
         if (!el) return
 
+        // Reduced motion: leave the text visible and static.
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
+
         const innerSpans = el.querySelectorAll(".mask-inner")
         if (!innerSpans.length) return
 
-        gsap.set(innerSpans, { y: "110%", opacity: 0 })
+        const hiddenState = fade ? { y: "110%", opacity: 0 } : { y: "125%" }
+        gsap.set(innerSpans, hiddenState)
 
         const animConfig = {
             y: "0%",
-            opacity: 1,
-            duration: 1.2, // INCREASED FROM 0.9
+            ...(fade ? { opacity: 1 } : {}),
+            duration,
             stagger: stagger,
             delay: delay,
-            ease: "power3.out",
+            ease,
         }
 
         if (active !== undefined) {
             if (active) {
                 gsap.to(innerSpans, animConfig)
             } else {
-                gsap.set(innerSpans, { y: "110%", opacity: 0 })
+                gsap.set(innerSpans, hiddenState)
             }
         } else {
             const st = ScrollTrigger.create({
@@ -109,10 +116,12 @@ export default function MaskRevealText({
             })
             return () => st.kill()
         }
-    }, [active, delay, stagger, contentKey, useLetters])
+    }, [active, delay, stagger, duration, ease, fade, contentKey, useLetters])
 
     const flatLabel = tokens
-        .map((t) => (t.type === "space" || t.type === "node" ? " " : t.text))
+        .map((t) =>
+            t.type === "space" || t.type === "node" ? " " : t.type === "line" ? `${t.text} ` : t.text
+        )
         .join("")
         .replace(/\s+/g, " ")
         .trim()

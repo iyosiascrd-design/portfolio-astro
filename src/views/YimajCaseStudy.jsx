@@ -1,4 +1,7 @@
 // src/pages/YimajCaseStudy.jsx
+//
+// Yimaj rebuilt on the Weyra / Origen layout system: full-viewport media screens with 20px gaps,
+// numbered text chapters on a 12-col grid.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useOutletContext } from "react-router-dom"
@@ -7,8 +10,10 @@ import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 
 import MaskRevealText from "../components/MaskRevealText"
+import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
+import PaletteSwatches from "../components/PaletteSwatches"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
 import { FETCH_PRIORITY_KEY } from "../lib/loadingHints"
@@ -21,9 +26,10 @@ import { CS_HEADING, CS_PARA, CS_HERO_PARA, CS_HERO_SCRIM } from "../lib/caseStu
 gsap.registerPlugin(ScrollTrigger)
 
 /*
-  EDITORIAL LAYOUT SYSTEM (12-col desktop grid, 20px gutters, 1680px ceiling)
-  Calibrated to the 1512 x 982 desktop spec (1472px inner width with 20px side padding).
-  Column spans used below: 1 col = 104.33px, so 3 cols = 353, 4 = 477, 5 = 602, 6 = 726, 8 = 975.
+  FULL-SCREEN LAYOUT SYSTEM (same as Weyra / Origen)
+  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
+  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
+  Text chapters sit on a 12-col grid: label in cols 1–4, title from col 5, body from col 7.
 */
 
 const HERO_POS_MOBILE = "35% 30%"
@@ -34,37 +40,31 @@ const HERO_YEAR = "Completed 2025"
 const HERO_TEXT =
   "Designing the brand identity and 3D visuals that resulted in 62 Million in sales before a single brick was laid."
 
+// Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
   hero: "/yimaj-hero.jpg",
   logoAnimation: "/yimaj-logo.webm",
-  logoConstruction: "/yimaj-logoconstruction.jpg",
-  logoPin: "/yimaj-wood.jpg",
-  typeTreatment: "/yimaj-type-treatment.jpg",
-  typeApplied: "/yimaj-typeapplied.jpg",
-  typeSpecimen: "/yimaj-type.jpg",
-  color: "/yimaj-color.webm",
-  logoGrid: "/yimaj-logo-grid.jpg",
-  colorCard: "/yimaj-color-card.jpg",
-  colorPoster: "/yimaj-color-poster.jpg",
-  envelope: "/yimaj-envelop.jpeg",
-  keytag: "/yimaj-keychain.jpg",
-  businessCard: "/yimaj-buisnesscard.jpg",
   brochure: "/yimaj-brochure.jpg",
-  wayfinding: "/yimaj-wayfinding.jpg",
-  iphone: "/yimaj-iphone.jpg",
-  billboard: "/yimaj-billboard.jpg",
-  folder: "/yimaj-folder.jpg",
+  typeApplied: "/yimaj-typeapplied.jpg",
   socials: "/yimaj-socials.webm",
-  presentation: "/yimaj-presentation.jpg",
+  typeSpecimen: "/yimaj-type.jpg",
+  colorCard: "/yimaj-color-card.jpg",
   living: "/yimaj-living.jpg",
-  exterior: "/yimaj-exterior.jpg",
   bedroom: "/yimaj-bedroom.jpg",
   kitchen: "/yimaj-kitchen.jpg",
-  sitePlan: "/yimaj-topdownsite.jpg",
+  pool: "/yimaj-swimming.jpg",
   courtyard: "/yimaj-courtyard.jpg",
   football: "/yimaj-basketball.jpg",
-  pool: "/yimaj-swimming.jpg",
-  floorplan: "/yimaj-floorplan.jpg",
+  exterior: "/yimaj-exterior.jpg",
+  iphone: "/yimaj-iphone.jpg",
+  bag: "/yimaj-wood.jpg",
+  wayfinding: "/yimaj-wayfinding.jpg",
+  businessCard: "/yimaj-buisnesscard.jpg",
+  logoPin: "/yimaj-bag.jpg",
+  poster: "/yimaj-poster.jpg",
+  folder: "/yimaj-folder.jpg",
+  keytag: "/yimaj-keychain.jpg",
+  presentation: "/yimaj-presentation.jpg",
 }
 
 const ALL_ASSET_SRCS = Object.entries(ASSETS)
@@ -72,20 +72,73 @@ const ALL_ASSET_SRCS = Object.entries(ASSETS)
   .map(([, v]) => v)
 
 const IMAGE_PRELOAD_SRCS = ALL_ASSET_SRCS.filter((src) => !isVideo(src))
-const VIDEO_SRCS = [ASSETS.logoAnimation, ASSETS.socials, ASSETS.color].filter((src) => isVideo(src))
+const VIDEO_SRCS = ALL_ASSET_SRCS.filter((src) => isVideo(src))
+
+const CHAPTERS = {
+  symbol: [
+    "The identity brings together two ideas: a star and a bridge.",
+    "The star represents aspiration, the ambition to own a home and build a better future. The bridge represents continuity, connecting what one generation builds with what the next carries forward.",
+    "Together, they give Yimaj a symbol rooted in progress, family and the idea of building something that lasts.",
+  ],
+  type: [
+    "The typography balances architectural precision with a more personal character. A clean sans serif provides structure and clarity, while a timeless serif introduces a sense of refinement.",
+    "Together, they give Yimaj a visual voice that feels premium without becoming cold or overly formal.",
+  ],
+  color: [
+    "Instead of following the cold, minimal language common in luxury real estate, Yimaj uses warm mineral tones to make the brand feel more human.",
+  ],
+  visuals: [
+    "With construction yet to begin, the 3D visuals played an important role in showing what Yimaj Heights could become.",
+    "I developed the imagery to give prospective buyers a clearer sense of the architecture, spaces and atmosphere. Instead of asking people to imagine everything from a floor plan, the visuals gave them something tangible to respond to and a place they could begin to see themselves living in.",
+  ],
+}
+
+// Colour palette for <PaletteSwatches /> — three columns of two swatches, then a gradient column.
+const CREAM_INK = "#F1E7DA"
+const COFFEE_INK = "#2B1D15"
+const YIMAJ_PALETTE = [
+  [
+    { name: "Dark Coffee", hex: "#2B1D15", rgb: "43, 29, 21", cmyk: "0, 33, 51, 83", ink: CREAM_INK },
+    { name: "Copper", hex: "#C37337", rgb: "195, 115, 55", cmyk: "0, 41, 72, 24", ink: CREAM_INK },
+  ],
+  [
+    { name: "Linen Brown", hex: "#F1E7DA", rgb: "241, 231, 218", cmyk: "0, 4, 10, 5", ink: COFFEE_INK },
+    { name: "Park Green", hex: "#365629", rgb: "54, 86, 41", cmyk: "37, 0, 52, 66", ink: CREAM_INK },
+  ],
+  [
+    { name: "White", hex: "#FEFDF6", rgb: "255, 255, 255", cmyk: "0, 0, 0, 0", ink: COFFEE_INK },
+    { name: "Lemon Green", hex: "#F5F4BE", rgb: "245, 244, 190", cmyk: "0, 0, 22, 4", ink: COFFEE_INK },
+  ],
+  [
+    {
+      gradient:
+        "linear-gradient(to bottom, #F5F4BE 0%, #C37337 43%, #2B1D15 74%, #050505 100%)",
+      stops: [
+        { name: "Lemon Green", hex: "#F5F4BE", top: "5.5%", ink: COFFEE_INK },
+        { name: "Copper", hex: "#C37337", top: "32%", ink: CREAM_INK },
+        { name: "Dark Coffee", hex: "#2B1D15", top: "56%", ink: CREAM_INK },
+        { name: "Black", hex: "#050505", top: "85%", ink: CREAM_INK },
+      ],
+    },
+  ],
+]
+const PALETTE_FONT = "'Switzer Variable', 'Switzer', system-ui, sans-serif"
 
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
-// Shared editorial layout tokens
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
-const HEADING_CLS = `${CS_HEADING} [text-wrap:balance] max-md:![font-size:var(--type-h2-size)] md:![font-size:var(--type-case-h2-size)] max-md:leading-none max-md:tracking-[-0.03em] lg:-mt-[0.12em]`
-const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 
-// Grid whose single row fills the section height (so images can use h-full instead of an aspect ratio)
-const FILL_GRID =
-  "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-// Plain grid sized by its content
-const FLOW_GRID = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px]"
+// Chapter typography (sentence case, large, tight), identical to Weyra / Origen
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
+const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
+
+// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
+const MEDIA_SCREEN =
+  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
+// Grid that stretches to fill the remaining screen height on desktop
+const FILL = "lg:flex-1 lg:min-h-0"
+const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
 
 const Img = (props) => <BaseImg placeholder={MEDIA_PLACEHOLDER} hideOnError {...props} />
 
@@ -93,17 +146,30 @@ const Fill = ({ className = "", ...props }) => (
   <Img className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
 )
 
+// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
+const Cell = ({ className = "", top = false, children }) => (
+  <div
+    className={`relative w-full overflow-hidden ${
+      top ? "lg:self-start" : "lg:!aspect-auto lg:h-full lg:min-h-0"
+    } ${className}`}
+  >
+    {children}
+  </div>
+)
+
 function NearViewportVideoSlot({
   src,
-  alt,
+  alt = "",
   videoSrcs,
   releasedCount,
   enabled,
   rootMargin = "500px 0px",
   className = "",
   mediaClassName = "",
+  imgClassName = undefined,
   mediaProps = undefined,
   parallax = true,
+  fade = false,
 }) {
   const slotRef = useRef(null)
   const shouldLoad = useVideoShouldLoad({
@@ -116,13 +182,15 @@ function NearViewportVideoSlot({
   })
 
   return (
-    <div data-reveal="wipe" ref={slotRef} className={`relative isolate overflow-hidden w-full h-full ${className}`}>
+    <div data-reveal="wipe" ref={slotRef} className={`absolute inset-0 isolate overflow-hidden ${className}`}>
       {shouldLoad && (
         <Media
           src={src}
           alt={alt}
           lazy={false}
           parallax={parallax}
+          fade={fade}
+          imgClassName={imgClassName}
           mediaProps={mediaProps}
           className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${mediaClassName}`}
         />
@@ -131,112 +199,63 @@ function NearViewportVideoSlot({
   )
 }
 
-// Reusable centered pause frame for standalone wide visuals.
-// `frame` = exact desktop size from the spec ({ w, h } at 1512 x 982, 1472px content width).
-function CenteredInset({ aspectClass = "aspect-[16/9]", ratio = 16 / 9, frame, children, className = "", mobileAspect = "" }) {
-  const lg = frame
-    ? {
-        "--inset-lg-w": `min(${((frame.w / 1472) * 100).toFixed(3)}%, calc(${((frame.h / 982) * 100).toFixed(3)}dvh * ${(frame.w / frame.h).toFixed(4)}))`,
-        "--inset-lg-ar": `${frame.w} / ${frame.h}`,
-      }
-    : null
+// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
+// reveal each authored line as one unit (mode="lines" only splits plain strings).
+const titleToLines = (node) => {
+  const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
+  return React.Children.toArray(inner)
+    .map((p) => (typeof p === "string" ? p : p?.type === "br" ? "\n" : ""))
+    .join("")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n")
+}
+
+// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
+// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
+// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
+// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
+function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
       data-header-bg="light"
-      className={`w-full py-[48px] max-md:pt-[88px] max-md:pb-[68px] lg:min-h-[100dvh] lg:py-[100px] flex flex-col lg:justify-center ${className}`}
+      className="w-full pt-[120px] pb-[72px] md:py-[140px] lg:py-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
     >
-      <div
-        className={`relative w-full ${aspectClass} ${mobileAspect} max-md:!max-w-none lg:mx-auto ${
-          frame ? "lg:![max-width:var(--inset-lg-w)] lg:![aspect-ratio:var(--inset-lg-ar)]" : ""
-        }`}
-        style={{ maxWidth: `min(82%, calc(72dvh * ${ratio.toFixed(3)}))`, ...lg }}
-      >
-        {children}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-x-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]">
+        <div
+          className={`md:col-span-4 lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col gap-[20px] md:gap-[64px] mb-[40px] md:mb-0 ${LABEL_CLS}`}
+        >
+          <span>{number}</span>
+          <span>
+            {label[0]}
+            <br />
+            {label[1]}
+          </span>
+        </div>
+
+        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
+        <MaskRevealText
+          as="h2"
+          mode="lines"
+          stagger={0.1}
+          duration={0.8}
+          ease="expo.out"
+          fade={false}
+          className={`${TITLE_CLS} lg:![font-size:clamp(64px,7.6vw,136px)] md:col-start-5 md:col-span-8 lg:col-start-3 lg:col-span-9 lg:row-start-2 lg:self-center lg:!leading-[0.98]`}
+        >
+          {titleToLines(title)}
+        </MaskRevealText>
+
+        <div className="md:col-start-7 md:col-span-6 lg:col-start-9 lg:col-span-4 lg:row-start-3 lg:self-end mt-[48px] md:mt-[120px] lg:mt-0 flex flex-col gap-[1.25em]">
+          {paragraphs.map((p, i) => (
+            <LineMaskText key={i} as="p" className={PARA_CLS}>
+              {p}
+            </LineMaskText>
+          ))}
+        </div>
       </div>
     </section>
-  )
-}
-
-function InViewGif({
-  src,
-  alt,
-  videoSrcs,
-  releasedCount,
-  videoGateEnabled,
-  className = "",
-  threshold = 0.35,
-  fit = "cover",
-  eager = false,
-}) {
-  const boxRef = useRef(null)
-  const [started, setStarted] = useState(false)
-
-  const nearVideoLoad = useVideoShouldLoad({
-    ref: boxRef,
-    src,
-    videoSrcs,
-    releasedCount,
-    enabled: isVideo(src) && videoGateEnabled,
-    rootMargin: "500px 0px",
-  })
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setStarted(true)
-      return
-    }
-
-    let warmIo
-    if (!isVideo(src)) {
-      warmIo = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            const warm = new Image()
-            warm.decoding = "async"
-            warm.src = src
-            warmIo.disconnect()
-          }
-        },
-        { rootMargin: "100% 0px" }
-      )
-      warmIo.observe(el)
-    }
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setStarted(true)
-          io.disconnect()
-        }
-      },
-      { threshold, rootMargin: isVideo(src) ? "250px 0px" : "0px" }
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      warmIo?.disconnect()
-    }
-  }, [src, threshold])
-
-  const canRender = isVideo(src) ? Boolean(eager || nearVideoLoad || started) : Boolean(started || eager)
-
-  return (
-    <div data-reveal="wipe" ref={boxRef} className={`relative isolate w-full overflow-hidden ${className}`}>
-      {canRender && (
-        <Media
-          src={src}
-          alt={alt}
-          lazy={false}
-          className={
-            fit === "contain"
-              ? "absolute inset-0 w-full h-full max-w-none"
-              : "absolute -inset-px w-[calc(100%+2px)] h-[calc(100%+2px)] max-w-none object-cover scale-[1.012]"
-          }
-          {...(fit === "contain" ? { imgClassName: "w-full h-full object-contain" } : {})}
-        />
-      )}
-    </div>
   )
 }
 
@@ -286,7 +305,7 @@ export default function YimajCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
+  // Hero image scales down together with the page slide-up
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -295,7 +314,7 @@ export default function YimajCaseStudy() {
     return () => ctx.revert()
   }, [heroReady])
 
-  // Meta row fade + unified GSAP scroll-arrow cue
+  // Meta row fade + scroll-arrow cue
   useEffect(() => {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -312,8 +331,7 @@ export default function YimajCaseStudy() {
     return () => ctx.revert()
   }, [ready])
 
-  // Heavy non-critical work (idle image preload, video queue, ScrollTrigger refresh) waits until the
-  // hero intro has finished, so it can't steal frames from the slide-up / scale-in.
+  // Heavy non-critical work waits until the hero intro has finished
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
@@ -321,7 +339,6 @@ export default function YimajCaseStudy() {
     return () => clearTimeout(t)
   }, [heroReady])
 
-  // Refresh ScrollTrigger when page settles or mobile/desktop layout switches
   useEffect(() => {
     if (!ready || !introSettled) return
     const t = gsap.delayedCall(0.3, () => ScrollTrigger.refresh())
@@ -338,7 +355,11 @@ export default function YimajCaseStudy() {
   useCaseStudyReveal(rootRef)
   const releasedCount = useQueuedVideoIndices(VIDEO_SRCS, videoGateEnabled)
 
-  const renderVideoFill = (src, alt, { parallax = true, mediaClassName = "", rootMargin = "500px 0px", mediaProps = undefined } = {}) => (
+  const renderVideoFill = (
+    src,
+    alt = "",
+    { parallax = true, fade = false, imgClassName = undefined, mediaClassName = "", mediaProps = undefined, rootMargin = "500px 0px" } = {}
+  ) => (
     <NearViewportVideoSlot
       src={src}
       alt={alt}
@@ -347,6 +368,8 @@ export default function YimajCaseStudy() {
       enabled={videoGateEnabled}
       rootMargin={rootMargin}
       parallax={parallax}
+      fade={fade}
+      imgClassName={imgClassName}
       mediaClassName={mediaClassName}
       mediaProps={mediaProps}
     />
@@ -359,7 +382,7 @@ export default function YimajCaseStudy() {
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100lvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[calc(max(40px,env(safe-area-inset-bottom))_+_100lvh_-_100svh)] md:pb-[calc(var(--cs-gap)_+_100lvh_-_100svh)] lg:pb-[calc(64px_+_100lvh_-_100svh)]"
+        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,env(safe-area-inset-bottom))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <Media
           src={ASSETS.hero}
@@ -415,68 +438,85 @@ export default function YimajCaseStudy() {
       </section>
 
       <main className="relative z-10 w-full bg-[var(--bg-light)] px-[var(--page-pad)] max-md:overflow-x-clip">
-        <div className={`${CONTAINER} flex flex-col gap-0 md:gap-[16px] lg:gap-0`}>
-          {/* 1. SPLIT INTRO: heading top-left, copy bottom-left (cols 1-5); logoConstruction right (cols 7-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:pt-[117px] lg:pt-[calc(var(--header-h,64px)+20px)] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div
-              className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0"
-            >
-              <div className="lg:col-start-1 lg:col-span-5 flex flex-col gap-[72px] lg:gap-[20px] lg:justify-between lg:-mb-[4.5px]">
-                <h2 className={HEADING_CLS}>
-                  Selling More Than<br /> Square Metre
-                </h2>
-                <p className={`${PARA_CLS}`}>
-                  Most developments sell square footage and location. Yimaj Heights sold a way of life focusing on family, luxury, and community. The identity started with two ideas: aspiration and continuity. The star represents the ambition behind owning a home and building a better future. The bridge connects that ambition across generations: what families have built, what they are building now, and what they hope to leave behind.
-                </p>
-              </div>
+        <div className={`${CONTAINER} flex flex-col`}>
+          {/* ───────── 01 THE SYMBOL ───────── */}
+          <Chapter
+            number="01"
+            label={["The", "Symbol"]}
+            title={<>Ambition connected<br />across generations.</>}
+            paragraphs={CHAPTERS.symbol}
+          />
 
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[816/1154] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-7 lg:col-span-6">
+          {/* Logo animation (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[1228/624] ${FILL}`}>
+              {renderVideoFill(ASSETS.logoAnimation, "Yimaj Heights logo animation", {
+                rootMargin: "650px 0px",
+                // No parallax shift and no cropping on mobile: show the whole video frame
+                parallax: !isMobile,
+                mediaClassName: isMobile ? "!object-contain" : "!object-cover",
+                mediaProps: isMobile ? { style: { objectFit: "contain", objectPosition: "center" } } : undefined,
+              })}
+            </Cell>
+          </section>
+
+          {/* Logo construction + sales folder (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
                 <Fill
-                  src={ASSETS.logoConstruction}
-                  alt="Aspiration plus Generational Bridge equals Yimaj Heights"
+                  src={ASSETS.businessCard}
+                  alt="Yimaj Heights embossed business card"
                   parallax={false}
-                  className="bg-[#4b95c0]"
                 />
-              </div>
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.logoPin} alt="Yimaj Heights bag" parallax={false} />
+              </Cell>
             </div>
           </section>
 
-          {/* 2. LOGO ANIMATION INSET (1228 x 624) */}
-          <CenteredInset
-            aspectClass="aspect-[1228/624]"
-            mobileAspect="max-md:!aspect-[653/258]"
-            ratio={1228 / 624}
-            frame={{ w: 1228, h: 624 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            {renderVideoFill(ASSETS.logoAnimation, "Yimaj Heights logo animation", {
-              rootMargin: "650px 0px",
-              // No parallax shift and no cropping on mobile: show the whole video frame
-              parallax: !isMobile,
-              mediaProps: isMobile ? { style: { objectFit: "contain", objectPosition: "center" } } : undefined,
-            })}
-          </CenteredInset>
+          {/* ───────── 02 THE TYPOGRAPHY ───────── */}
+          <Chapter
+            number="02"
+            label={["The", "Typography"]}
+            title={<>Precision softened<br />by warmth</>}
+            paragraphs={CHAPTERS.type}
+          />
 
-          {/* 3. PRECISION SOFTENED BY WARMTH:
-              Mobile: heading -> body copy -> 2-col [typeSpecimen (left) | socials (right)] -> full-width typeApplied
-              Desktop: typeSpecimen (cols 1-4) | typeApplied (cols 5-9) | socials + caption (cols 10-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[72px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              Precision Softened<br /> By Warmth
-            </h2>
+          {/* Brochure (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill
+                src={ASSETS.brochure}
+                alt="Woman reading the Yimaj Heights brochure"
+                imgClassName="max-md:object-[65%_50%]"
+              />
+            </Cell>
+          </section>
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Architectural precision sans serif meets timeless serif typography, creating a refined system that feels premium without feeling sterile.
-            </p>
+          {/* Left: welcome signage over social stories | Right: type specimen (full height) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <div className="flex flex-col gap-[12px] md:gap-[16px] lg:gap-[20px] lg:h-full lg:min-h-0">
+                <Cell className="aspect-[726/471] lg:!aspect-auto lg:flex-1 lg:min-h-0">
+                  <Fill
+                    src={ASSETS.typeApplied}
+                    alt="Yimaj Heights welcome signage with serif script"
+                    parallax={false}
+                  />
+                </Cell>
+                <Cell className="aspect-[726/471] lg:!aspect-auto lg:flex-1 lg:min-h-0">
+                  {renderVideoFill(ASSETS.socials, "Yimaj Heights social media stories", {
+                    parallax: false,
+                    fade: true,
+                    imgClassName: "object-cover",
+                    mediaClassName: "!object-cover",
+                  })}
+                </Cell>
+              </div>
 
-            <div className={`${FLOW_GRID} lg:items-start max-md:!grid-cols-1`}>
-              <div className="relative w-full aspect-[477/548] max-md:order-1 lg:col-start-1 lg:col-span-4">
+              <Cell className="aspect-[726/962]">
                 <Fill
                   src={ASSETS.typeSpecimen}
                   alt="Switzer Variable and Snell Roundhand type specimen"
@@ -484,325 +524,137 @@ export default function YimajCaseStudy() {
                   fade
                   imgClassName="object-cover"
                 />
-              </div>
-
-              <div className="relative w-full aspect-[602/548] max-md:aspect-[816/560] max-md:order-3 md:col-span-2 md:order-last lg:order-none lg:col-start-5 lg:col-span-5">
-                <Fill
-                  src={ASSETS.typeApplied}
-                  alt="Yimaj Heights welcome signage with serif script"
-                  parallax={false}
-                  fade
-                  imgClassName="object-cover"
-                />
-              </div>
-
-              <div className="flex flex-col gap-[16px] max-md:order-2 lg:col-start-10 lg:col-span-3 lg:gap-[32px]">
-                <div className="relative w-full aspect-square lg:aspect-[353/356]">
-                  <InViewGif
-                    src={ASSETS.socials}
-                    alt="Yimaj Heights social media stories"
-                    videoSrcs={VIDEO_SRCS}
-                    releasedCount={releasedCount}
-                    videoGateEnabled={videoGateEnabled}
-                    className="!absolute inset-0 !h-full"
-                    threshold={0.01}
-                  />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  Architectural precision sans serif meets timeless serif typography, creating a refined system that feels premium without feeling sterile.
-                </p>
-              </div>
+              </Cell>
             </div>
           </section>
 
-          {/* 4. CONTRAST WITH PURPOSE (Frame 407):
-              Mobile: heading -> body copy -> full-width palette -> 2-col [logoPin (left) | colorCard (right)]
-              Desktop: colorCard + caption (cols 1-3) | logoPin (cols 4-6) | palette 725.3 x 700 (cols 7-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[150px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[54px]`}>
-              Contrast<br /> with Purpose
-            </h2>
+          {/* ───────── 03 THE COLORS ───────── */}
+          <Chapter
+            number="03"
+            label={["The", "Colors"]}
+            title={<>Contrast<br />with purpose</>}
+            paragraphs={CHAPTERS.color}
+          />
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Instead of following the cold, minimal language common in luxury real estate, Yimaj uses warm mineral tones to make the brand feel more human.
-            </p>
+          {/* Palette (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <PaletteSwatches
+                columns={YIMAJ_PALETTE}
+                backgroundSrc={ASSETS.exterior}
+                backgroundAlt=""
+                backgroundColor="#2B1D15"
+                fontFamily={PALETTE_FONT}
+                ariaLabel="Yimaj Heights colour palette"
+              />
+            </Cell>
+          </section>
 
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div
-                className="grid grid-cols-1 max-md:grid-cols-2 max-md:order-2 md:grid-cols-2 md:col-span-2 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:col-start-1 lg:col-span-6 items-start max-md:items-stretch"
-              >
-                <div className="flex flex-col gap-[24px] max-md:order-2 lg:gap-[32px]">
-                  <div className="relative w-full aspect-[348/491] max-md:aspect-[396/510]">
-                    <Fill src={ASSETS.colorCard} alt="Yimaj Heights colour card" parallax={false} />
-                  </div>
-                  <p className={`${PARA_CLS} max-md:hidden`}>
-                    Instead of following the cold, minimal language common in luxury real estate, Yimaj uses warm mineral tones to make the brand feel more human.
-                  </p>
-                </div>
-                <div className="relative w-full aspect-[351/388] max-md:aspect-auto max-md:order-1">
-                  <Fill src={ASSETS.logoPin} alt="Yimaj Heights star logo in brushed metal on a wood wall" parallax={false} />
-                </div>
-              </div>
-
-              <div className="max-md:order-1 md:col-span-2 lg:col-start-7 lg:col-span-6">
-                <InViewGif
-                  fit="contain"
-                  src={ASSETS.color}
-                  alt="Yimaj Heights colour palette"
-                  videoSrcs={VIDEO_SRCS}
-                  releasedCount={releasedCount}
-                  videoGateEnabled={videoGateEnabled}
-                  className="bg-transparent aspect-[725.3/700] max-md:!w-[408px] max-md:!max-w-full max-md:!aspect-[408/393.77]"
-                />
-              </div>
+          {/* Guidelines booklet | wayfinding signpost (same height) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.colorCard} alt="Yimaj Heights guidelines booklet" parallax={false} />
+              </Cell>
+              <Cell className="aspect-[726/962]">
+                <Fill src={ASSETS.folder} alt="Yimaj Heights folder" />
+              </Cell>
             </div>
           </section>
 
-          {/* 5. BRING IT TO LIFE WITH WARMTH & LEGACY:
-              Mobile: heading -> body copy -> full-width brochure -> full-width businessCard
-              Desktop: businessCard + caption (cols 1-4) | brochure (cols 5-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              Bring It To Life With<br /> Warmth &amp; Legacy
-            </h2>
+          {/* ───────── 04 3D VISUALS ───────── */}
+          <Chapter
+            number="04"
+            label={["3D", "Visuals"]}
+            title={<>Bringing the<br />vision into view</>}
+            paragraphs={CHAPTERS.visuals}
+          />
 
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              Tactile details across key tags, cards, and print pieces carry the warmth of the community into every handover.
-            </p>
-
-            <div className={`${FLOW_GRID} lg:items-start`}>
-              <div className="flex flex-col gap-[24px] max-md:order-2 lg:col-start-1 lg:col-span-4 lg:gap-[32px]">
-                <div className="relative w-full aspect-[477/385] max-md:aspect-[816/466]">
-                  <Fill src={ASSETS.businessCard} alt="Yimaj Heights embossed business card" parallax={false} />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  Tactile details across key tags, cards, and print pieces carry the warmth of the community into every handover.
-                </p>
-              </div>
-              <div className="relative w-full aspect-[4/3] max-md:aspect-[816/774] max-md:order-1 lg:aspect-[975/700] lg:col-start-5 lg:col-span-8">
-                <Fill
-                  src={ASSETS.brochure}
-                  alt="Woman reading the Yimaj Heights brochure"
-                  imgClassName="max-md:object-[65%_50%]"
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* 6. WIDE INSET (Frame 410: 1476 x 792): investor presentation */}
-          <CenteredInset
-            aspectClass="aspect-[1476/792]"
-            mobileAspect="max-md:!aspect-[816/502]"
-            ratio={1476 / 792}
-            frame={{ w: 1476, h: 792 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.presentation} alt="Yimaj Heights investor presentation on a monitor" />
-          </CenteredInset>
-
-          {/* 7. SPLIT (Frame 408):
-              Mobile: full-width wayfinding -> 2-col [iphone (left) | keytag (right)]
-              Desktop: tall iphone (cols 1-5, full height) | wayfinding (cols 8-12, 602 x 450) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:flex-1 lg:min-h-0">
-              {/* Mobile-only full-width wayfinding beat */}
-              <div className="md:hidden col-span-2 relative w-full aspect-[816/478]">
-                <Fill src={ASSETS.wayfinding} alt="Yimaj Heights wayfinding signs" />
-              </div>
-
-              <div className="relative w-full aspect-[4/5] max-md:aspect-[396/522] lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-1 lg:col-span-5">
-                <Fill src={ASSETS.iphone} alt="Yimaj Heights 3D logo on a phone" />
-              </div>
-
-              {/* Mobile-only right pair: leather key tag */}
-              <div className="md:hidden relative w-full aspect-[396/522]">
-                <Fill src={ASSETS.keytag} alt="Yimaj Heights leather key tag" />
-              </div>
-
-              {/* Desktop / Tablet right image: wayfinding */}
-              <div className="max-md:hidden relative w-full aspect-[602/450] lg:self-start lg:col-start-8 lg:col-span-5">
-                <Fill src={ASSETS.wayfinding} alt="Yimaj Heights wayfinding signs" />
-              </div>
-            </div>
-          </section>
-
-          {/* 8. WIDE INSET (1212 x 706): billboard */}
-          <CenteredInset
-            aspectClass="aspect-[1212/706]"
-            mobileAspect="max-md:!aspect-[816/620]"
-            ratio={1212 / 706}
-            frame={{ w: 1212, h: 706 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.billboard} alt="Where Luxury Meets Community billboard" />
-          </CenteredInset>
-
-          {/* 9. SPLIT (Frame 409_2):
-              Mobile: full-width envelope -> folder below
-              Desktop: keytag (cols 1-5, 602 x 452, top-aligned) | folder (cols 8-12, 602 x 862) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[100dvh] lg:flex lg:flex-col"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[12px] md:gap-[16px] lg:gap-x-[20px] lg:items-start">
-              {/* Mobile-only full-width envelope */}
-              <div className="md:hidden relative w-full aspect-[816/620]">
-                <Fill src={ASSETS.envelope} alt="Yimaj Heights envelope on marble" className="bg-[#e8e1d8]" />
-              </div>
-
-              <div className="max-md:hidden relative w-full aspect-[602/452] lg:self-start lg:col-start-1 lg:col-span-5">
-                <Fill src={ASSETS.keytag} alt="Yimaj Heights leather key tag" />
-              </div>
-
-              {/* Mobile-only folder below envelope */}
-              <div className="md:hidden relative w-full aspect-[393/504]">
-                <Fill src={ASSETS.folder} alt="Yimaj Heights sales folder" />
-              </div>
-
-              {/* Desktop / Tablet right image: sales folder */}
-              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[602/862] lg:col-start-8 lg:col-span-5">
-                <Fill src={ASSETS.folder} alt="Yimaj Heights sales folder" />
-              </div>
-            </div>
-          </section>
-
-          {/* 10. WIDE INSET (1212 x 616): envelope — desktop/tablet */}
-          <CenteredInset
-            aspectClass="aspect-[1212/616]"
-            ratio={1212 / 616}
-            frame={{ w: 1212, h: 616 }}
-            className="max-md:hidden"
-          >
-            <Fill src={ASSETS.envelope} alt="Yimaj Heights envelope on marble" className="bg-[#e8e1d8]" />
-          </CenteredInset>
-
-          {/* 11. 62 MILLION IN SALE PRE-CONSTRUCTION:
-              Mobile: heading -> body copy -> full-width exterior -> full-width courtyard
-              Desktop: half-width exterior (cols 1-6) | half-width courtyard + caption (cols 7-12) */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[105px] max-md:!pt-0 max-md:mt-[144px] md:pt-[80px] lg:pt-[72px] lg:pb-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-          >
-            <h2 className={`${HEADING_CLS} mb-[72px] md:mb-[48px] lg:mb-[64px]`}>
-              62 Million In Sales<br /> Pre-Construction
-            </h2>
-
-            <p className={`${PARA_CLS} md:hidden mb-[12px]`}>
-              I built the full 3D model in Blender and rendered photorealistic images of the residences and amenities. Used on billboards and in the brochure, they gave buyers something real to commit to before construction began.
-            </p>
-
-            <div className={FILL_GRID}>
-              <div className="relative w-full aspect-[726/680] max-md:aspect-[354/226] max-md:order-1 md:col-span-1 lg:aspect-auto lg:h-full lg:min-h-0 lg:col-start-1 lg:col-span-8">
-                <Fill src={ASSETS.exterior} alt="Yimaj Heights towers exterior render" />
-              </div>
-              <div className="w-full flex flex-col gap-[24px] max-md:order-2 md:col-span-1 lg:col-start-9 lg:col-span-4 lg:gap-[32px] lg:self-stretch">
-                <div className="relative w-full aspect-[726/480] lg:aspect-[477/404] max-md:aspect-[354/290] overflow-hidden">
-                  <Fill
-                    src={ASSETS.courtyard}
-                    alt="Yimaj Heights courtyard and amenity block"
-                    parallax={false}
-                    imgClassName="w-full h-full object-cover"
-                  />
-                </div>
-                <p className={`${PARA_CLS} max-md:hidden`}>
-                  I built the full 3D model in Blender and rendered photorealistic images of the residences and amenities. Used on billboards and in the brochure, they gave buyers something real to commit to before construction began.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* 12. WIDE INSET (1212 x 647): football court */}
-          <CenteredInset
-            aspectClass="aspect-[1212/647]"
-            ratio={1212 / 647}
-            frame={{ w: 1212, h: 647 }}
-            mobileAspect="max-md:!aspect-[354/212]"
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.football} alt="Yimaj Heights rooftop football court from above" />
-          </CenteredInset>
-
-          {/* 12b. MOBILE ONLY: pool joins the exterior group (desktop keeps it as the closing image) */}
-          <section data-header-bg="light" className="md:hidden w-full max-md:mt-[12px]">
-            <div className="relative w-full aspect-[354/255]">
-              <Fill src={ASSETS.pool} alt="Yimaj Heights indoor swimming pool" />
-            </div>
-          </section>
-
-          {/* 13. FULL-WIDTH IMAGE:
-              Mobile: living room render
-              Tablet: full-width living room render
-              Desktop: full content width (1472 x 706 in the 1512 spec), 144px above next split */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-[88px] max-md:!pt-0 max-md:mt-[12px] lg:pt-[72px] lg:pb-[144px] lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-end"
-          >
-            <div className="md:hidden relative w-full aspect-[354/297]">
+          {/* Living room (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
               <Fill src={ASSETS.living} alt="Yimaj Heights living room render" />
-            </div>
-            <div className="max-md:hidden relative w-full aspect-[4/3] lg:aspect-[1472/706]">
-              <Fill src={ASSETS.living} alt="Yimaj Heights living room render" />
-            </div>
+            </Cell>
           </section>
 
-          {/* 14. SPLIT:
-              Mobile: full-width kitchen -> centered inset bedroom (~52% width, matching Zhongshan)
-              Desktop/Tablet: bedroom (cols 1-6, 724 x 526) | kitchen (cols 8-12, 593 x 884, flush right), tops aligned.
-              DOM order matters on desktop: the lower column start must come first so both land in one row. */}
-          <section
-            data-header-bg="light"
-            className="w-full pt-0 max-md:mt-[12px] lg:pb-[20px] lg:flex lg:flex-col"
-          >
-            <div className={`${FLOW_GRID} lg:items-start max-md:!grid-cols-1`}>
-              {/* Mobile-only kitchen (left of the pair) */}
-              <div className="md:hidden relative w-full aspect-[354/307]">
-                <Fill src={ASSETS.kitchen} alt="Yimaj Heights kitchen and dining render" />
-              </div>
-
-              <div className="relative w-full aspect-[723/633] max-md:aspect-[354/288] lg:aspect-[724/526] lg:col-start-1 lg:col-span-6">
+          {/* Bedroom + kitchen (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.bedroom} alt="Yimaj Heights bedroom render" />
-              </div>
-
-              <div className="max-md:hidden relative w-full aspect-[4/5] lg:aspect-[602/884] lg:col-start-8 lg:col-span-5">
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
                 <Fill src={ASSETS.kitchen} alt="Yimaj Heights kitchen and dining render" />
-              </div>
+              </Cell>
             </div>
           </section>
 
-          {/* 14b. FLOORPLAN INSET (Frame 411): before the swimming pool showcase */}
-          <CenteredInset
-            aspectClass="aspect-[1212/706]"
-            mobileAspect="max-md:!aspect-[354/316]"
-            ratio={1212 / 706}
-            frame={{ w: 1212, h: 706 }}
-            className="max-md:!py-0 max-md:mt-[12px]"
-          >
-            <Fill src={ASSETS.floorplan} alt="Yimaj Heights isometric apartment floor plan" />
-          </CenteredInset>
+          {/* Indoor pool (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.pool} alt="Yimaj Heights indoor swimming pool" />
+            </Cell>
+          </section>
 
-          {/* 15. CLOSING SHOWCASE (1472 x 743, 54px gap above NextProject): pool.
-              parallax is off so the render shows uncropped, exactly as framed. */}
-          <section
-            data-header-bg="light"
-            className="max-md:hidden w-full pt-0 pb-[var(--page-pad)] max-md:pb-[56px] lg:pt-[100px] lg:pb-[20px] lg:min-h-[calc(100dvh-140px)] lg:flex lg:flex-col lg:justify-center"
-          >
-            <div className="relative w-full aspect-[1472/743] max-md:aspect-[670/468] lg:mb-[54px]">
-              <Fill src={ASSETS.pool} alt="Yimaj Heights indoor swimming pool" parallax={false} />
+          {/* Courtyard + rooftop courts (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.courtyard} alt="Yimaj Heights courtyard and amenity block" parallax={false} />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.football} alt="Yimaj Heights rooftop courts from above" parallax={false} />
+              </Cell>
             </div>
           </section>
 
-          <div className="max-md:mt-[12px]">
-            <NextProject current="yimaj" />
-          </div>
+          {/* Exterior (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.exterior} alt="Yimaj Heights towers exterior render" />
+            </Cell>
+          </section>
+
+          {/* iPhone + wayfinding (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.iphone} alt="Yimaj Heights 3D logo on a phone" />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.bag} alt="Yimaj Heights star logo in brushed metal on a wood wall" />
+              </Cell>
+            </div>
+          </section>
+
+          {/* Embossed business card (full screen) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.businessCard} alt="Yimaj Heights embossed business card" />
+            </Cell>
+          </section>
+
+          {/* Logo in brushed metal + leather key tag (two-up) */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.poster} alt="Yimaj Heights poster" parallax={false} />
+              </Cell>
+              <Cell className="aspect-[3/4] md:aspect-[726/962]">
+                <Fill src={ASSETS.keytag} alt="Yimaj Heights leather key tag" />
+              </Cell>
+            </div>
+          </section>
+
+          {/* Investor presentation + Back / Next share the final screen */}
+          <section data-header-bg="light" className={MEDIA_SCREEN}>
+            <Cell className={`aspect-[475/270] md:aspect-[3/2] ${FILL}`}>
+              <Fill src={ASSETS.presentation} alt="Yimaj Heights investor presentation on a monitor" />
+            </Cell>
+            <div className="shrink-0">
+              <NextProject current="yimaj" />
+            </div>
+          </section>
         </div>
       </main>
     </div>
