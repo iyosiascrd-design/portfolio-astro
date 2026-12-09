@@ -10,17 +10,6 @@ export default function ServicesWallLazy(props) {
   const holderRef = useRef(null)
   const [near, setNear] = useState(false)
 
-  // Warm the HTTP cache once the page has settled, so the chunk is already local when
-  // the visitor scrolls here. Nothing mounts, so no WebGL work happens early.
-  useEffect(() => {
-    const warm = () => loadServicesWall().catch(() => {})
-    const id = setTimeout(
-      () => ("requestIdleCallback" in window ? window.requestIdleCallback(warm) : warm()),
-      6000
-    )
-    return () => clearTimeout(id)
-  }, [])
-
   useEffect(() => {
     const el = holderRef.current
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -34,7 +23,7 @@ export default function ServicesWallLazy(props) {
           io.disconnect()
         }
       },
-      { rootMargin: "250px 0px" }
+      { rootMargin: "50px 0px" }
     )
     io.observe(el)
     return () => io.disconnect()

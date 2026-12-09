@@ -1,5 +1,3 @@
-// src/views/Home.jsx
-
 import React, {
   useState,
   useRef,
@@ -10,25 +8,17 @@ import React, {
 } from "react"
 import {
   motion,
-  AnimatePresence,
   useScroll,
   useSpring,
   useMotionValue,
-  useInView,
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
 
 import { ViewportContext } from "../lib/viewport"
 import {
-  customEase,
-  taylorEase,
   TICKER_HEIGHT,
   TICKER_REVEAL,
-  servicesListContainerVariants,
-  servicesRowVariants,
-  servicesDividerVariants,
-  SERVICES_VIEWPORT,
   TICKER_MOTION,
   TICKER_MOTION_MOBILE,
   createTicker,
@@ -39,7 +29,6 @@ import { FETCH_PRIORITY_KEY, whenIdle } from "../lib/loadingHints"
 import { prefetchHero, heroSlugFor, warmAllHeroes } from "../lib/heroPrefetch.js"
 
 import MaskRevealText from "../components/MaskRevealText"
-import ServiceImageStage from "../components/ServiceImageStage"
 import ServicesWall from "../components/ServicesWallLazy"
 import ScrollFillGroup from "../components/ScrollFillGroup"
 import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
@@ -87,8 +76,6 @@ const glueLastWords = (str) => {
   return str.slice(0, i) + "\u00A0" + str.slice(i + 1)
 }
 
-const flat = (str) => str.replace(/\n/g, " ")
-
 const TICKER_PRIORITY_COUNT = 4
 const TICKER_START_DELAY = 1200
 const TICKER_CARD_RADIUS = "0px"
@@ -103,22 +90,6 @@ function smoothDamp(current, target, st, smoothTime, dt) {
   st.v = (st.v - omega * temp) * decay
   return target + (change + temp) * decay
 }
-
-function translateYOf(el, stop) {
-  let y = 0
-  for (let n = el; n && n !== stop && n.nodeType === 1; n = n.parentElement) {
-    const t = getComputedStyle(n).transform
-    if (t && t !== "none") {
-      try {
-        y += new DOMMatrix(t).m42 || 0
-      } catch (e) {}
-    }
-  }
-  return y
-}
-const stableTop = (el, stop) => el.getBoundingClientRect().top - translateYOf(el, stop)
-
-const APPLE_EASE_CSS = "cubic-bezier(0.32, 0.72, 0, 1)"
 
 const TICKER_ZOOM = {
   minScale: 0.95,
@@ -187,7 +158,6 @@ const SERVICES_DATA = [
 ]
 
 const SERVICE_IMAGES = SERVICES_DATA.map((s) => s.image)
-const SERVICE_IMAGE_POSITIONS = ["50% 50%", "50% 50%", "50% 50%", "50% 50%"]
 
 const EXPERTISE_DATA = [
   {
@@ -304,11 +274,8 @@ const EXPERTISE_CURSOR = {
   mass: 0.2,
 }
 const EXPERTISE_SHIFT = 14
-const SITE_GREY = "#cccccc"
-// Expertise row dividers: a faint hairline (semi-transparent so it adapts to the section background)
 const SITE_DIVIDER = "rgba(0, 0, 0, 0.1)"
 const SITE_SECONDARY_GREY = "#71717b"
-const SERVICE_INACTIVE_GREY = "#999999"
 
 const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
   const c = EXPERTISE_CURSOR
@@ -615,56 +582,6 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
-const ACCORDION_OPEN = { duration: 0.6, fadeIn: 0.45, fadeInDelay: 0.12 }
-const ACCORDION_CLOSE = { duration: 0.5, fadeOut: 0.18 }
-
-const AccordionPanel = ({ active, children }) => {
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  const dur = reduce ? 0 : active ? ACCORDION_OPEN.duration : ACCORDION_CLOSE.duration
-  return (
-    <div
-      aria-hidden={!active}
-      style={{
-        display: "grid",
-        gridTemplateRows: active ? "1fr" : "0fr",
-        visibility: active ? "visible" : "hidden",
-        transition: `grid-template-rows ${dur}s ${APPLE_EASE_CSS}, visibility 0s linear ${active ? 0 : dur}s`,
-      }}
-    >
-      <div style={{ overflow: "hidden", minHeight: 0 }}>{children}</div>
-    </div>
-  )
-}
-
-const ServiceAccordionImage = ({ src, alt, active, depth = 1 }) => {
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  return (
-    <div
-      className="svc-par-box relative w-full aspect-[4/3] max-h-[clamp(180px,30svh,320px)] bg-[var(--bg-surface-dark)] isolate overflow-hidden border border-[var(--border-dark-subtle)]"
-      style={{ "--svc-n": depth, isolation: "isolate", transform: "translateZ(0)" }}
-    >
-      <div className="svc-par">
-        <img
-          src={src}
-          alt={alt}
-          draggable={false}
-          decoding="async"
-          className="object-cover w-full h-full select-none pointer-events-none"
-          style={{
-            opacity: active ? 1 : 0,
-            transform: active ? "scale(1)" : "scale(1.04)",
-            transition: reduce
-              ? "none"
-              : active
-                ? `opacity ${ACCORDION_OPEN.fadeIn}s ${APPLE_EASE_CSS} 0.05s, transform ${ACCORDION_OPEN.duration + 0.2}s ${APPLE_EASE_CSS} 0.05s`
-                : `opacity ${ACCORDION_CLOSE.fadeOut}s ease-out, transform ${ACCORDION_CLOSE.duration}s ${APPLE_EASE_CSS}`,
-          }}
-        />
-      </div>
-    </div>
-  )
-}
-
 const RES = 0.5
 const GRADIENT_SMOOTH_S = 0.06
 const TOUCH_MAX_DPR = 1
@@ -685,7 +602,6 @@ const HEADER_TONE_THRESHOLD = 0.55
 
 const SR_TOP = -0.2
 const SR_SPAN = 2
-const SR_BOTTOM = SR_TOP + SR_SPAN
 const BEND_REDRAW_MS = 32
 const USE_SCROLL_TIMELINE = true
 
@@ -1237,6 +1153,7 @@ export default function Home() {
   const setHeaderLight = outletCtx?.setHeaderLight || (() => {})
 
   const transitionRef = useRef(null)
+  const workSectionRef = useRef(null)
 
   useEffect(() => {
     if (window.location.hash) return
@@ -1251,7 +1168,7 @@ export default function Home() {
         img.src = src
         img.decode?.().catch(() => {})
       })
-    }, 1200)
+    }, 1500)
   }, [])
 
   const [fontsReady, setFontsReady] = useState(
@@ -1272,425 +1189,78 @@ export default function Home() {
     }
   }, [fontsReady])
 
-  const servicesHeadRef = useRef(null)
-  const servicesImgBoxRef = useRef(null)
-  const servicesCapRef = useRef(null)
-  const servicesListRef = useRef(null)
-  const servicesHeadInView = useInView(servicesHeadRef, SERVICES_VIEWPORT)
-  const servicesListInView = useInView(
-    servicesListRef,
-    vp.isDesktop ? { ...SERVICES_VIEWPORT, amount: 0.4 } : SERVICES_VIEWPORT
-  )
-  const [servicesHold, setServicesHold] = useState(false)
-  const servicesRevealedRef = useRef(false)
-  const servicesHeadActive = pageReady && servicesHeadInView && !servicesHold
-  const servicesListActive = pageReady && servicesListInView && !servicesHold
-  if (servicesHeadActive || servicesListActive) servicesRevealedRef.current = true
-
-  useEffect(() => {
-    let settleTimer = 0
-    let hardStop = 0
-    let listening = false
-    const release = () => {
-      window.removeEventListener("scroll", onScroll)
-      listening = false
-      clearTimeout(settleTimer)
-      clearTimeout(hardStop)
-      setServicesHold(false)
-    }
-    function onScroll() {
-      clearTimeout(settleTimer)
-      settleTimer = setTimeout(release, 160)
-    }
-    const onAnchor = (e) => {
-      if (e.detail !== "#services") return
-      if (servicesRevealedRef.current) return
-      setServicesHold(true)
-      if (!listening) {
-        window.addEventListener("scroll", onScroll, { passive: true })
-        listening = true
-      }
-      clearTimeout(settleTimer)
-      clearTimeout(hardStop)
-      settleTimer = setTimeout(release, 700)
-      hardStop = setTimeout(release, 3000)
-    }
-    window.addEventListener("header-anchor", onAnchor)
-    return () => {
-      window.removeEventListener("header-anchor", onAnchor)
-      window.removeEventListener("scroll", onScroll)
-      clearTimeout(settleTimer)
-      clearTimeout(hardStop)
-    }
-  }, [])
-
-  const [activeIndex, setActiveIndex] = useState(0)
-  const [hoveredRow, setHoveredRow] = useState(null)
-
-  useLayoutEffect(() => {
-    const list = servicesListRef.current
-    if (!list) return
-    if (vp.isDesktop) {
-      list.style.removeProperty("--svc-row-h")
-      list.removeAttribute("data-leaving")
-      list.removeAttribute("data-cut")
-      return
-    }
-    const supportsCut = !!window.CSS?.supports?.("animation-timeline: scroll()")
-
-    let geo = null
-    let lastRowH = ""
-    let lastStuck = -2
-    let lastPinned = null
-    let lastLeaving = null
-    let raf = 0
-    let idleTimer = 0
-
-    const measure = () => {
-      const hs = Array.from(list.querySelectorAll(".svc-sticky-head"))
-      const ps = Array.from(list.querySelectorAll(".svc-panel"))
-      if (!hs.length || hs.length !== ps.length || hs[0].offsetHeight <= 0) return
-
-      const rowH = hs[0].getBoundingClientRect().height
-      const top0 = parseFloat(getComputedStyle(hs[0]).top) || 0
-      const sy = window.scrollY
-      const rects = ps.map((el) => el.getBoundingClientRect())
-      const rowHStr = `${rowH}px`
-      if (rowHStr !== lastRowH) {
-        lastRowH = rowHStr
-        list.style.setProperty("--svc-row-h", rowHStr)
-      }
-      geo = {
-        heads: hs,
-        rowH,
-        top0,
-        panelTops: rects.map((r) => r.top + sy),
-        lastPanelBottom: rects[rects.length - 1].bottom + sy,
-      }
-      lastStuck = -2
-      lastPinned = null
-      lastLeaving = null
-
-      if (supportsCut) {
-        Array.from(list.querySelectorAll(".svc-cut")).forEach((el, i) => {
-          const r = el.getBoundingClientRect()
-          const edge = top0 + (i + 1) * rowH
-          el.style.setProperty("--cut-s0", `${Math.max(0, r.top + sy - edge)}px`)
-          el.style.setProperty("--cut-len", `${Math.max(1, r.height)}px`)
-        })
-        list.setAttribute("data-cut", "ready")
-      }
-    }
-
-    const frame = () => {
-      raf = 0
-      if (!geo) return
-      const { heads, rowH, top0, panelTops, lastPanelBottom } = geo
-      const sy = window.scrollY
-      let stuck = 0
-      for (let i = 0; i < heads.length; i++) {
-        if (panelTops[i] - rowH - sy <= top0 + i * rowH + 1) stuck = i
-      }
-
-      const pinned = panelTops[0] - sy <= top0 + 72
-      if (pinned !== lastPinned) {
-        lastPinned = pinned
-        heads[0].setAttribute("data-pinned", pinned ? "true" : "false")
-      }
-
-      const leaving = lastPanelBottom - sy <= top0 + heads.length * rowH + 40
-      if (leaving !== lastLeaving) {
-        lastLeaving = leaving
-        list.setAttribute("data-leaving", leaving ? "true" : "false")
-      }
-
-      if (stuck === lastStuck) return
-      lastStuck = stuck
-      for (let i = 0; i < heads.length; i++) heads[i].setAttribute("data-stuck", i === stuck ? "true" : "false")
-    }
-
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(frame)
-    }
-    const remeasure = () => {
-      measure()
-      schedule()
-    }
-    const onScroll = () => {
-      schedule()
-      clearTimeout(idleTimer)
-      idleTimer = setTimeout(remeasure, 200)
-    }
-
-    measure()
-    frame()
-    const ro = new ResizeObserver(remeasure)
-    ro.observe(list)
-    document.fonts?.ready?.then(remeasure)
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", remeasure)
-    window.addEventListener("load", remeasure)
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      clearTimeout(idleTimer)
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", remeasure)
-      window.removeEventListener("load", remeasure)
-      ro.disconnect()
-      list.removeAttribute("data-cut")
-    }
-  }, [vp.isDesktop, pageReady])
-
-  useLayoutEffect(() => {
-    const list = servicesListRef.current
-    if (!list || !vp.isDesktop) return
-
-    let raf = 0
-    const cells = () => Array.from(list.querySelectorAll(".svc-keywords-cell"))
-
-    const align = () => {
-      const intro = document.querySelector("#services .svc-intro")
-      const cs = cells()
-      if (!intro || !cs.length) return
-      const target = intro.getBoundingClientRect().left
-      if (!target) return
-      const pads = cs.map((c) => Math.max(0, Math.round(target - c.getBoundingClientRect().left)))
-      cs.forEach((c, i) => {
-        c.style.paddingLeft = `${pads[i]}px`
-      })
-
-      const listLeft = list.getBoundingClientRect().left
-      let textRight = 0
-      list.querySelectorAll(".svc-keywords-cell .svc-keywords").forEach((p) => {
-        const range = document.createRange()
-        range.selectNodeContents(p)
-        Array.from(range.getClientRects()).forEach((r) => {
-          if (r.width) textRight = Math.max(textRight, r.right)
-        })
-      })
-      if (textRight > listLeft) list.style.setProperty("--svc-line-w", `${Math.ceil(textRight - listLeft)}px`)
-    }
-    const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(align)
-    }
-
-    align()
-
-    const settleTimers = [350, 900, 1800, 3000].map((ms) => setTimeout(align, ms))
-    const ro = new ResizeObserver(schedule)
-    ro.observe(list)
-
-    const introEl = document.querySelector("#services .svc-intro")
-    if (introEl) ro.observe(introEl)
-    ro.observe(document.documentElement)
-    window.addEventListener("resize", schedule)
-    document.fonts?.ready?.then(schedule)
-
-    return () => {
-      cancelAnimationFrame(raf)
-      settleTimers.forEach(clearTimeout)
-      ro.disconnect()
-      window.removeEventListener("resize", schedule)
-      cells().forEach((c) => c.style.removeProperty("padding-left"))
-      list.style.removeProperty("--svc-line-w")
-    }
-  }, [vp.isDesktop, pageReady])
-
-  useLayoutEffect(() => {
-    if (!vp.isDesktop) return
-    let raf = 0
-    const intro = () => document.querySelector("#services .svc-intro")
-
-    const align = () => {
-      const work = document.querySelector("header nav a")
-      const head = servicesHeadRef.current
-      const p = intro()
-      if (!work || !head || !p) return
-      const target = work.getBoundingClientRect().left
-      if (!target) return
-      const aboutLink = document.querySelector("header nav a:nth-child(3)")
-      const aboutLeft = aboutLink ? aboutLink.getBoundingClientRect().left : 0
-      const imgBox = servicesImgBoxRef.current
-      const capCol = servicesCapRef.current?.parentElement
-      if (aboutLeft && imgBox) {
-        const edge = head.getBoundingClientRect().right
-        const colW = Math.round(edge - aboutLeft)
-        if (colW > 200) {
-          imgBox.style.width = `${colW}px`
-          if (capCol) capCol.style.width = `${colW}px`
-        }
-      }
-      const w = p.offsetWidth
-      const box = servicesImgBoxRef.current
-      const boxW = box ? box.offsetWidth : 0
-      const gap = parseFloat(getComputedStyle(head).columnGap) || 0
-      const headRect = head.getBoundingClientRect()
-      const headTop = stableTop(head, head.parentElement)
-      const right = Math.max(0, Math.round(headRect.right - target - w - boxW - (box ? gap : 0)))
-      p.style.marginRight = `${right}px`
-
-      const cap = servicesCapRef.current
-      const row2 = servicesListRef.current?.children?.[1]
-      const stop = head.parentElement
-      if (cap && row2 && cap.parentElement) {
-        const kw = row2.querySelector(".svc-keywords")
-        const targetTop = stableTop(kw || row2, stop)
-        const dy = targetTop - stableTop(cap.parentElement, stop)
-        if (dy >= 0) cap.style.marginTop = `${Math.round(dy)}px`
-      }
-
-      const title = head.querySelector("h2")
-      if (box && title) {
-        let top = null
-        let height = null
-        try {
-          const cs = getComputedStyle(title)
-          const ctx = document.createElement("canvas").getContext("2d")
-          ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-          const m = ctx.measureText("H")
-          const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT)
-          let rect = null
-          let rectShift = 0
-          while (walker.nextNode()) {
-            if (!walker.currentNode.textContent.trim()) continue
-            const r = document.createRange()
-            r.selectNodeContents(walker.currentNode)
-            const rr = Array.from(r.getClientRects()).find((x) => x.width > 0 && x.height > 0)
-            if (rr) {
-              rect = rr
-              rectShift = translateYOf(walker.currentNode.parentElement, head.parentElement)
-              break
-            }
-          }
-          if (rect && m.actualBoundingBoxAscent > 0) {
-            const baseline = rect.top - rectShift + m.fontBoundingBoxAscent
-            height = m.actualBoundingBoxAscent
-            top = baseline - height - headTop
-          }
-        } catch (e) {}
-        if (top === null) {
-          const tr = title.getBoundingClientRect()
-          height = tr.height
-          top = stableTop(title, head.parentElement) - headTop
-        }
-        const list = servicesListRef.current
-        const absTop = headTop + Math.max(0, top)
-        let h = height
-        if (list) {
-          const reach = stableTop(list, head.parentElement) - absTop
-          if (reach > 0) h = reach
-        }
-        if (h > 0) h *= 0.88
-        if (h > 0) {
-          box.style.height = `${Math.round(h)}px`
-          box.style.marginBottom = `${-Math.round(h)}px`
-        }
-        box.style.marginTop = `${Math.max(0, Math.round(top))}px`
-      }
-    }
-    const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(align)
-    }
-
-    align()
-    const settleTimers = [350, 900, 1800, 3000].map((ms) => setTimeout(align, ms))
-    const ro = new ResizeObserver(schedule)
-    ro.observe(document.documentElement)
-    const p0 = intro()
-    if (p0) ro.observe(p0)
-    const t0 = servicesHeadRef.current?.querySelector("h2")
-    if (t0) ro.observe(t0)
-    if (servicesListRef.current) ro.observe(servicesListRef.current)
-    window.addEventListener("resize", schedule)
-    document.fonts?.ready?.then(schedule)
-
-    return () => {
-      cancelAnimationFrame(raf)
-      settleTimers.forEach(clearTimeout)
-      ro.disconnect()
-      window.removeEventListener("resize", schedule)
-      intro()?.style.removeProperty("margin-right")
-      servicesImgBoxRef.current?.style.removeProperty("height")
-      servicesImgBoxRef.current?.style.removeProperty("margin-top")
-      servicesImgBoxRef.current?.style.removeProperty("margin-bottom")
-      servicesCapRef.current?.style.removeProperty("margin-top")
-      servicesImgBoxRef.current?.style.removeProperty("width")
-      servicesCapRef.current?.parentElement?.style.removeProperty("width")
-    }
-  }, [vp.isDesktop, pageReady, fontsReady, servicesHeadActive, servicesListActive])
-
+  // Batched hero alignment (reads first, writes once per rAF)
   useLayoutEffect(() => {
     const section = workSectionRef.current
     if (!section || !vp.isDesktop) return
     let raf = 0
 
     const align = () => {
+      raf = 0
       const about = document.querySelector("header nav a:nth-child(3)")
       const main = section.querySelector("main")
       if (!about || !main) return
       const target = about.getBoundingClientRect().left
+      const mainRight = main.getBoundingClientRect().right
       if (!target) return
-      const width = Math.round(main.getBoundingClientRect().right - target)
+      const width = Math.round(mainRight - target)
       if (width > 200) section.style.setProperty("--hero-copy-w", `${width}px`)
     }
     const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(align)
+      if (!raf) raf = requestAnimationFrame(align)
     }
 
-    align()
+    schedule()
     const ro = new ResizeObserver(schedule)
     ro.observe(document.documentElement)
     window.addEventListener("resize", schedule)
     document.fonts?.ready?.then(schedule)
 
     return () => {
-      cancelAnimationFrame(raf)
+      if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
       window.removeEventListener("resize", schedule)
       section.style.removeProperty("--hero-copy-w")
     }
   }, [vp.isDesktop, pageReady])
 
+  // Batched expertise alignment (reads first, writes once per rAF)
   useLayoutEffect(() => {
     if (!vp.isDesktop) return
     let raf = 0
-    const blocks = () => Array.from(document.querySelectorAll("[data-exp-copy]"))
 
     const align = () => {
+      raf = 0
       const about = document.querySelector("header nav a:nth-child(3)")
-      const bs = blocks()
-      if (!about || !bs.length) return
+      const blocks = Array.from(document.querySelectorAll("[data-exp-copy]"))
+      if (!about || !blocks.length) return
       const target = about.getBoundingClientRect().left
       if (!target) return
       const colW = window.matchMedia("(min-width: 1280px)").matches ? 380 : 300
-      const pads = bs.map((b) => {
+      const updates = blocks.map((b) => {
         const row = b.closest("li")
-        if (!row) return 0
-        return Math.max(0, Math.round(target - (row.getBoundingClientRect().right - colW)))
+        const pad = row ? Math.max(0, Math.round(target - (row.getBoundingClientRect().right - colW))) : 0
+        return { el: b, pad }
       })
-      bs.forEach((b, i) => {
-        b.style.paddingLeft = `${pads[i]}px`
+      updates.forEach(({ el, pad }) => {
+        el.style.paddingLeft = `${pad}px`
       })
     }
     const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(align)
+      if (!raf) raf = requestAnimationFrame(align)
     }
 
-    align()
+    schedule()
     const ro = new ResizeObserver(schedule)
     ro.observe(document.documentElement)
     window.addEventListener("resize", schedule)
     document.fonts?.ready?.then(schedule)
 
     return () => {
-      cancelAnimationFrame(raf)
+      if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
       window.removeEventListener("resize", schedule)
-      blocks().forEach((b) => b.style.removeProperty("padding-left"))
+      document.querySelectorAll("[data-exp-copy]").forEach((b) => b.style.removeProperty("padding-left"))
     }
   }, [vp.isDesktop, pageReady])
 
@@ -1733,7 +1303,6 @@ export default function Home() {
   const tickerViewportRef = useRef(null)
   const tickerRef = useRef(null)
   const tickerWrapRef = useRef(null)
-  const workSectionRef = useRef(null)
   const tickerEngine = useRef(null)
   const [tickerReady, setTickerReady] = useState(false)
   const pageReadyRef = useRef(pageReady)
@@ -2192,15 +1761,6 @@ export default function Home() {
     }
   }, [vp.isDesktop, vp.isMobile])
 
-  const handleRowPress = (index) => {
-    if (vp.isDesktop) selectService(index)
-  }
-
-  const selectService = (index) => {
-    if (index === activeIndex) return
-    setActiveIndex(index)
-  }
-
   const handleProjectClickRef = useRef(null)
   const handleProjectClick = (projectName) => {
     const lower = projectName.toLowerCase()
@@ -2249,8 +1809,6 @@ export default function Home() {
                 {"What If Your Brand\nMatched What You\nHave Built?"}
               </MaskRevealText>
 
-              {/* Authored line breaks only fit once the copy column is ~390px+ (>=1600px wide).
-                  Below that, on lg screens, the same copy reflows naturally so no line wraps mid-break. */}
               <MaskRevealText
                 as="div"
                 mode="lines"
@@ -2338,25 +1896,6 @@ export default function Home() {
       </section>
 
       <style>{`
-        .svc-sticky-head .svc-num, .svc-sticky-head .svc-title-text { transition: color 0.25s cubic-bezier(0.32, 0.72, 0, 1); }
-        .svc-sticky-head[data-stuck="true"] .svc-num, .svc-sticky-head[data-stuck="true"] .svc-title-text { color: #fff !important; }
-        .svc-sticky-head[data-pinned]::before {
-          content: ""; position: absolute; left: 0; right: 0; bottom: 100%; pointer-events: none; opacity: 0;
-          height: calc(var(--svc-stick-top, 76px) + 200px);
-          background: var(--svc-head-bg, var(--bg-dark, #050505));
-        }
-        .svc-sticky-head[data-pinned="true"]::before { opacity: 1; }
-        .svc-sticky-head { transition: background-color 0.15s ease, box-shadow 0.15s ease; }
-        .svc-sticky-head[data-pinned]::before { transition: none; }
-        .svc-panel { transition: opacity 0.15s ease 0.12s; }
-        [data-leaving="true"] .svc-panel { opacity: 0; transition: opacity 0.15s ease; }
-        [data-leaving="true"] .svc-sticky-head {
-          background-color: transparent !important; box-shadow: none !important;
-          transition: background-color 0.22s ease 0.14s, box-shadow 0.22s ease 0.14s;
-        }
-        [data-leaving="true"] .svc-sticky-head[data-pinned]::before {
-          opacity: 0 !important; transition: opacity 0.22s ease 0.14s;
-        }
         .ticker-zoom-group { transform-origin: 50% var(--oy, 50%); }
         [data-near="true"] .ticker-zoom-group { transform: translateZ(0); will-change: transform; }
         [data-zooming="true"] [data-near="true"] .ticker-zoom-group {
@@ -2374,40 +1913,6 @@ export default function Home() {
           [data-emphasis="true"] [data-near="true"] .ticker-zoom-group { transform: none; will-change: auto; }
         }
         [data-emphasis="true"] .ticker-caption { opacity: calc(0.3 + 0.7 * var(--act, 1)); }
-        .svc-par { position: absolute; left: 0; right: 0; top: -36px; bottom: -36px; will-change: transform; }
-        @supports (animation-timeline: view()) {
-          .svc-par-box {
-            view-timeline-name: --svc-img;
-            view-timeline-axis: block;
-            view-timeline-inset: calc(var(--svc-stick-top, 76px) + var(--svc-n, 1) * var(--svc-row-h, 84px)) 0px;
-          }
-          .svc-par {
-            animation: svc-settle linear both;
-            animation-timeline: --svc-img;
-            animation-range: entry 0% exit 0%;
-          }
-          @media (prefers-reduced-motion: reduce) { .svc-par { animation: none; } }
-        }
-        @supports (animation-timeline: scroll()) {
-          .svc-list[data-cut="ready"] .svc-sticky-head { background: transparent !important; box-shadow: none !important; }
-          .svc-list[data-cut="ready"] .svc-sticky-head[data-pinned]::before { display: none; }
-          .svc-list[data-cut="ready"] .svc-cut {
-            animation: svc-cut linear both;
-            animation-timeline: scroll(root block);
-            animation-range: var(--cut-s0, 0px) calc(var(--cut-s0, 0px) + var(--cut-len, 1px));
-          }
-        }
-        @keyframes svc-cut {
-          from { clip-path: inset(0 -50vw -50vw -50vw); }
-          to { clip-path: inset(100% -50vw -50vw -50vw); }
-        }
-        @keyframes svc-settle {
-          from { transform: translate3d(0, 36px, 0); }
-          to { transform: translate3d(0, 0, 0); }
-        }
-        @media (hover: hover) {
-          .svc-sticky-head:hover .svc-num, .svc-sticky-head:hover .svc-title-text { color: #fff !important; }
-        }
       `}</style>
 
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
