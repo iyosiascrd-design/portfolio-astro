@@ -1,4 +1,4 @@
-\// src/views/ZhongshanCaseStudy.jsx
+// src/views/ZhongshanCaseStudy.jsx
 //
 // Zhongshan rebuilt on the Yimaj / Weyra / Origen layout system: full-viewport media screens with
 // 20px gaps, numbered text chapters on a 12-col grid, animated PaletteSwatches colour section.
