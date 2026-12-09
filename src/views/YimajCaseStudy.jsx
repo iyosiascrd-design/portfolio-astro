@@ -1,7 +1,8 @@
 // src/pages/YimajCaseStudy.jsx
 //
 // Yimaj rebuilt on the Weyra / Origen layout system: full-viewport media screens with 20px gaps,
-// numbered text chapters on a 12-col grid.
+// numbered text chapters on a 12-col grid. The type specimen is now live type (TypeSpecimen) over a
+// photo-only background, so it can never be cropped.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useOutletContext } from "react-router-dom"
@@ -14,6 +15,7 @@ import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
 import PaletteSwatches from "../components/PaletteSwatches"
+import TypeSpecimen from "../components/TypeSpecimen"
 import { useIsMobile } from "../components/MobileImageGroups"
 import { Img as BaseImg, Media, isVideo, HERO_IMG_PROPS } from "../components/CaseStudyMedia"
 import { FETCH_PRIORITY_KEY } from "../lib/loadingHints"
@@ -24,13 +26,6 @@ import { useQueuedVideoIndices, useVideoShouldLoad } from "../lib/useCaseStudyVi
 import { CS_HEADING, CS_PARA, CS_HERO_PARA, CS_HERO_SCRIM } from "../lib/caseStudyStyles.js"
 
 gsap.registerPlugin(ScrollTrigger)
-
-/*
-  FULL-SCREEN LAYOUT SYSTEM (same as Weyra / Origen)
-  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
-  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
-  Text chapters sit on a 12-col grid: label in cols 1–4, title from col 5, body from col 7.
-*/
 
 const HERO_POS_MOBILE = "35% 30%"
 const HERO_POS_DESKTOP = "50% 50%"
@@ -47,7 +42,7 @@ const ASSETS = {
   brochure: "/yimaj-brochure.jpg",
   typeApplied: "/yimaj-typeapplied.jpg",
   socials: "/yimaj-socials.webm",
-  typeSpecimen: "/yimaj-type.jpg",
+  typeSpecimenBg: "/yimaj-type-background.jpg", // photo ONLY (wood wall + book), no text baked in
   colorCard: "/yimaj-color-card.jpg",
   living: "/yimaj-living.jpg",
   bedroom: "/yimaj-bedroom.jpg",
@@ -93,7 +88,6 @@ const CHAPTERS = {
   ],
 }
 
-// Colour palette for <PaletteSwatches /> — three columns of two swatches, then a gradient column.
 const CREAM_INK = "#F1E7DA"
 const COFFEE_INK = "#2B1D15"
 const YIMAJ_PALETTE = [
@@ -124,19 +118,35 @@ const YIMAJ_PALETTE = [
 ]
 const PALETTE_FONT = "'Switzer Variable', 'Switzer', system-ui, sans-serif"
 
+const SNELL_FONT = "'Snell Roundhand', 'Snell Roundhand Script', 'Pinyon Script', cursive"
+const YIMAJ_SPECIMEN_FONTS = [
+  {
+    label: "Primary font",
+    nameLines: ["Switzer", "Variable"],
+    glyph: "Aa",
+    fontFamily: PALETTE_FONT,
+    fontWeight: 500,
+  },
+  {
+    label: "Secondary font",
+    nameLines: ["Snell", "Roundhand"],
+    glyph: "Aa",
+    fontFamily: SNELL_FONT,
+    fontStyle: "italic",
+    fontWeight: 400,
+  },
+]
+
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
 
-// Chapter typography (sentence case, large, tight), identical to Weyra / Origen
 const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:pretty] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em] max-md:![font-size:clamp(44px,12.5vw,60px)]`
 const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
 
-// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
 const MEDIA_SCREEN =
-  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col"
-// Grid that stretches to fill the remaining screen height on desktop
+  "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col lg:box-border"
 const FILL = "lg:flex-1 lg:min-h-0"
 const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
 
@@ -146,7 +156,6 @@ const Fill = ({ className = "", ...props }) => (
   <Img className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
 )
 
-// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
 const Cell = ({ className = "", top = false, children }) => (
   <div
     className={`relative w-full overflow-hidden ${
@@ -199,8 +208,6 @@ function NearViewportVideoSlot({
   )
 }
 
-// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
-// reveal each authored line as one unit (mode="lines" only splits plain strings).
 const titleToLines = (node) => {
   const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
   return React.Children.toArray(inner)
@@ -212,10 +219,6 @@ const titleToLines = (node) => {
     .join("\n")
 }
 
-// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
-// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
-// Numbered text chapter: "01 / The Symbol" + large title + body paragraphs
-// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
 function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
@@ -234,7 +237,6 @@ function Chapter({ number, label, title, paragraphs }) {
           </span>
         </div>
 
-        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
         <MaskRevealText
           as="h2"
           mode="lines"
@@ -305,7 +307,6 @@ export default function YimajCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down together with the page slide-up
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -314,7 +315,6 @@ export default function YimajCaseStudy() {
     return () => ctx.revert()
   }, [heroReady])
 
-  // Meta row fade + scroll-arrow cue
   useEffect(() => {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -331,7 +331,6 @@ export default function YimajCaseStudy() {
     return () => ctx.revert()
   }, [ready])
 
-  // Heavy non-critical work waits until the hero intro has finished
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
@@ -376,7 +375,11 @@ export default function YimajCaseStudy() {
   )
 
   return (
-    <div ref={rootRef} data-page-transition="" className="w-full min-h-screen bg-[var(--bg-light)] text-[var(--text-light-primary)]">
+    <div
+      ref={rootRef}
+      data-page-transition=""
+      className="w-full min-h-screen overflow-x-clip bg-[var(--bg-light)] text-[var(--text-light-primary)]"
+    >
       {/* HERO */}
       <section
         data-header-bg="dark"
@@ -452,8 +455,6 @@ export default function YimajCaseStudy() {
             <Cell className={`aspect-[1228/624] max-md:aspect-[653/562] ${FILL}`}>
               {renderVideoFill(ASSETS.logoAnimation, "Yimaj Heights logo animation", {
                 rootMargin: "1400px 0px",
-                // No parallax shift on mobile. The frame is taller there (4:5), so the video is
-                // cropped from the centre (the sign sits in the middle) instead of letterboxed.
                 parallax: !isMobile,
                 mediaClassName: "!object-cover",
                 mediaProps: isMobile ? { style: { objectFit: "cover", objectPosition: "center" } } : undefined,
@@ -496,7 +497,7 @@ export default function YimajCaseStudy() {
             </Cell>
           </section>
 
-          {/* Left: welcome signage over social stories | Right: type specimen (full height) */}
+          {/* Left: welcome signage over social stories | Right: live type specimen (full height) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
               <div className="flex flex-col gap-[12px] md:gap-[16px] lg:gap-[20px] lg:h-full lg:min-h-0">
@@ -518,12 +519,16 @@ export default function YimajCaseStudy() {
               </div>
 
               <Cell className="aspect-[726/962] max-md:aspect-[5/6]">
-                <Fill
-                  src={ASSETS.typeSpecimen}
-                  alt="Switzer Variable and Snell Roundhand type specimen"
-                  parallax={false}
-                  fade
-                  imgClassName="object-cover"
+                <TypeSpecimen
+                  background={ASSETS.typeSpecimenBg}
+                  backgroundColor="#2B1D15"
+                  backgroundPosition="50% 100%"
+                  ariaLabel="Switzer Variable and Snell Roundhand type specimen"
+                  fonts={YIMAJ_SPECIMEN_FONTS}
+                  labelTop="10cqh"
+                  glyphBottom="12cqh"
+                  nameSize="min(4.2cqw, 3.2cqh)"
+                  glyphSize="min(32cqw, 24cqh)"
                 />
               </Cell>
             </div>
@@ -551,7 +556,7 @@ export default function YimajCaseStudy() {
             </Cell>
           </section>
 
-          {/* Guidelines booklet | wayfinding signpost (same height) */}
+          {/* Guidelines booklet | folder (same height) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
               <Cell className="aspect-[726/962]">
@@ -616,7 +621,7 @@ export default function YimajCaseStudy() {
             </Cell>
           </section>
 
-          {/* iPhone + wayfinding (two-up) */}
+          {/* iPhone + wood wall logo (two-up) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
               <Cell className="aspect-[3/4] md:aspect-[726/962]">
@@ -635,7 +640,7 @@ export default function YimajCaseStudy() {
             </Cell>
           </section>
 
-          {/* Logo in brushed metal + leather key tag (two-up) */}
+          {/* Poster + leather key tag (two-up) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <div className={`grid grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
               <Cell className="aspect-[3/4] md:aspect-[726/962]">

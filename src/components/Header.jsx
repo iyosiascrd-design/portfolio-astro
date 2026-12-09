@@ -53,13 +53,15 @@ const SOCIALS_LEFT = [
     { label: "Instagram", href: "https://www.instagram.com/iyosias.t/" },
 ]
 
+const BDO_FONT = "![font-family:'BDO_Grotesk','BDO_Grotesk_Variable','BDO Grotesk',system-ui,sans-serif]"
+
 // Desktop nav link text
-const NAV_TEXT = "Nav !text-[16px] !leading-none uppercase"
+const NAV_TEXT = `Nav ${BDO_FONT} !text-[16px] !leading-none uppercase`
 
-// Specific style for Menu/Close buttons to force Borscha and SemiBold weight (600)
-const MENU_BTN_TEXT = "![font-family:'Borscha'] !font-semibold !text-[16px] !leading-none uppercase"
+// Menu/Close button text
+const MENU_BTN_TEXT = `${BDO_FONT} !font-semibold !text-[16px] !leading-none uppercase`
 
-// Menu + Close buttons. 
+// Menu + Close buttons.
 const MENU_BTN = "inline-flex shrink-0 items-center whitespace-nowrap cursor-pointer"
 // Menu / Close buttons: no stroke, identical 77 x 26 box so one can morph into the other
 const MENU_BOX = "w-[77px] h-[26px] justify-center"
@@ -278,29 +280,19 @@ export default function Header({ opacity = 1, scrollToTarget }) {
     // true while we programmatically land on a section (the scroll-linked header must ignore it)
     const landingRef = useRef(false)
 
-    /* ---------- phone: scroll-linked header (iOS-style collapsing bar) ----------
-       The header's position is a direct function of scroll distance, so it tracks the finger
-       and never lags behind the content:
-         - Scrolling down: the header leaves HIDE_GAIN x faster than the page moves, so it is
-           always gone before the content can slide underneath it.
-         - Scrolling up: it returns 1:1 with the finger.
-         - When scrolling stops, it snaps fully hidden or fully shown (based on the last
-           direction) with a short ease-out.
-         - Touching / scrolling mid-snap catches the tween where it is, so nothing fights the finger. */
-
     useEffect(() => {
         const el = headerRef.current
         if (!el) return
 
         const mq = window.matchMedia("(max-width: 767px)")
         const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-        const HIDE_GAIN = 2 // header leaves 2x faster than the content scrolls (1 = exactly 1:1, iOS Safari feel)
-        const SETTLE_DELAY = 90 // ms of no scrolling before it snaps open/closed
-        const SETTLE_DURATION = 0.28 // s, ease-out of the snap
+        const HIDE_GAIN = 2
+        const SETTLE_DELAY = 90
+        const SETTLE_DURATION = 0.28
         const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
 
         let H = el.offsetHeight
-        let offset = 0 // 0 = fully shown, -H = fully hidden
+        let offset = 0
         let lastY = Math.max(0, window.scrollY)
         let lastDir = 0
         let frame = null
@@ -324,8 +316,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
 
         const onScroll = () => {
-            const y = Math.max(0, window.scrollY) // ignore iOS rubber-band overscroll
-            // Programmatic landing jump: track position, but never hide/show the bar for it
+            const y = Math.max(0, window.scrollY)
             if (landingRef.current) {
                 lastY = y
                 return
@@ -334,7 +325,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             lastY = y
             if (!diff) return
 
-            // Grabbing the page mid-snap: pick up from where the header currently is
             if (gsap.isTweening(el)) {
                 offset = gsap.getProperty(el, "y")
                 gsap.killTweensOf(el)
@@ -394,13 +384,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
     }, [menuOpen, location.pathname])
 
-    /* ---------- menu: the black card grows out of the MENU word and shrinks back into it ----------
-       Tablet: card ends as the dropdown, 60vw wide with a 520px minimum. Phone: card ends full screen.
-       The card's content is pinned top-right at its final size, so nothing reflows while it grows.
-       The card box itself also stays at its final size the whole time; only a clip-path window grows from
-       the MENU word to the full card (and back). clip-path runs on the compositor with no layout per frame,
-       so it stays smooth, and its rounded corners match the 16px used on the site's images. */
-
     useEffect(() => {
         const menuEl = mobileMenuRef.current
         const closeEl = closeBtnRef.current
@@ -410,12 +393,11 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         const menuBtn = menuBtnRef.current
         if (!menuEl || !menuBtn) return
 
-        // Tablet = 768px and up (this menu is only used below 1024px)
         const isTablet = window.matchMedia("(min-width: 768px)").matches
         const clear = "top,right,left,bottom,width,height,backgroundColor,borderRadius,clipPath,opacity,willChange"
         const CLEAR = "rgba(0,0,0,0)"
-        const MENU_RADIUS = 16 // px, same rounding as the images
-        const PHONE_END_RADIUS = 0 // phone card ends full screen, so its corners end square
+        const MENU_RADIUS = 16
+        const PHONE_END_RADIUS = 0
         const endRadius = isTablet ? MENU_RADIUS : PHONE_END_RADIUS
 
         const full = isTablet
@@ -432,7 +414,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                   height: window.innerHeight,
               }
 
-        // Exact box of the MENU word
         const wordBox = () => {
             const r = menuBtn.getBoundingClientRect()
             return {
@@ -443,7 +424,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             }
         }
 
-        // The card box is always its final size; these describe the visible window inside it
         const clipFull = (radius) => `inset(0px 0px 0px 0px round ${radius}px)`
         const clipFor = (box, radius) => {
             const t = box.top - full.top
@@ -452,7 +432,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             const l = full.width - r - box.width
             return `inset(${t}px ${r}px ${b}px ${l}px round ${radius}px)`
         }
-        // Offset that puts the in-card CLOSE button exactly on the MENU word's box
         const closeOffset = (cs, box) => ({
             x: parseFloat(cs.right) - (box.right - full.right),
             y: box.top - full.top - parseFloat(cs.top),
@@ -462,14 +441,11 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         gsap.killTweensOf(menuEl)
         if (closeEl) gsap.killTweensOf([closeEl, lblMenu, lblClose, pill])
 
-        /* ----- open ----- */
         if (menuOpen) {
             document.body.style.overflow = "hidden"
 
-            // Swapped to expo.inOut for an Apple-like smooth expansion and increased duration slightly 
             const opts = { duration: 0.85, ease: "expo.inOut" }
 
-            // Card starts invisible on top of the MENU word, then turns black as it grows
             const wb = wordBox()
             gsap.set(menuEl, {
                 display: "block",
@@ -481,14 +457,8 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 ...cardBox,
                 clipPath: clipFor(wb, MENU_RADIUS),
             })
-            // Hide the header MENU button; the card grows out of its box
             gsap.set(menuBtn, { autoAlpha: 0 })
 
-            /* MENU morphs into CLOSE: the in-card button starts exactly on the MENU box
-               (same colour, offset back to the card's top-right corner) and settles into its place
-               (phone: the very same spot, so it never moves; tablet: 12px inset). A white pill grows
-               from the centre of the MENU word behind the label, the text turns black and
-               MENU crossfades into CLOSE. */
             if (closeEl) {
                 const startColor = getComputedStyle(menuBtn).color
                 const cs = getComputedStyle(closeEl)
@@ -508,18 +478,15 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 backgroundColor: "#000000",
                 ...opts,
                 onComplete: () => {
-                    // Tablet keeps its 16px corners from the md:rounded class; phone is full screen
                     gsap.set(menuEl, { clipPath: "none", willChange: "auto" })
-                    // Phone: hand the full-screen box back to the inset-0 class
                     if (!isTablet) gsap.set(menuEl, { clearProps: "top,right,left,bottom,width,height" })
                 },
             })
 
-            setRevealActive(true) // MaskRevealText plays its reveal
+            setRevealActive(true)
             return
         }
 
-        /* ----- close ----- */
         document.body.style.overflow = ""
 
         const finish = () => {
@@ -527,21 +494,17 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             gsap.set(menuEl, { clearProps: clear })
             gsap.set(menuBtn, { clearProps: "opacity,visibility" })
             if (closeEl) gsap.set([closeEl, lblMenu, lblClose, pill], { clearProps: "opacity,visibility,transform,color" })
-            setRevealActive(false) // reset text only after the card has closed
+            setRevealActive(false)
         }
 
-        // Nothing open (first render, or closed twice): just make sure everything is reset
         if (getComputedStyle(menuEl).display === "none") {
             finish()
             return
         }
 
         const endColor = getComputedStyle(menuBtn).color
-        
-        // Match the Apple-like feel on the close animation too
         const opts = { duration: 0.75, ease: "expo.inOut" }
 
-        // Restate the card's final box (phone's was handed back to CSS) and its window, then shrink the window into the MENU word
         const wb = wordBox()
         gsap.set(menuEl, {
             left: "auto",
@@ -552,8 +515,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         })
         gsap.to(menuEl, { clipPath: clipFor(wb, MENU_RADIUS), backgroundColor: CLEAR, ...opts, onComplete: finish })
         if (closeEl) {
-            // Reverse morph: CLOSE glides back onto the MENU box while the pill shrinks into
-            // the centre of the word, CLOSE crossfades back to MENU and the text recolours
             const cs = getComputedStyle(closeEl)
             gsap.to(closeEl, { ...closeOffset(cs, wb), ...opts })
             gsap.to(closeEl, { color: endColor, duration: 0.3, delay: 0.2, ease: "power2.in" })
@@ -563,7 +524,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
     }, [menuOpen])
 
-    // Close the menu on route change and when resizing up to the desktop header.
     useEffect(() => {
         setMenuOpen(false)
     }, [location.pathname])
@@ -582,18 +542,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             document.body.style.overflow = ""
         }
     }, [])
-
-    /* ---------- arriving on the homepage from another page: land on the requested section ----------
-       handleNavClick stores the target (e.g. "#services") before the route changes.
-
-       Rules that keep this smooth under the page transition:
-       1. Measure WITHOUT the transition's transform. The overlay slides <main> with a translate3d
-          while it is covered, so getBoundingClientRect() lies by up to 20% of the viewport. We subtract
-          that shift, so the first jump is already exact and nothing is "fixed" later in front of the visitor.
-       2. Land once, then re-correct only when the page height really changes (ResizeObserver),
-          coalesced to one jump per frame. No fixed timers.
-       3. The scroll-linked header is told to ignore the jump while we land.
-       4. When settled (400ms with no layout change) we tell the overlay, which holds its reveal until then. */
 
     useLayoutEffect(() => {
         if (location.pathname !== "/") return
@@ -614,19 +562,16 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         let hardStop = 0
         let ro = null
 
-        // How far the page transition currently has <main> shifted (0 at rest)
         const pageShift = () => {
             const main = document.querySelector("[data-page-transition]")
             if (!main) return 0
             const t = getComputedStyle(main).transform
             return t && t !== "none" ? new DOMMatrixReadOnly(t).m42 : 0
         }
-        // Absolute scroll position of the section, independent of any transition transform
         const targetY = (el) => el.getBoundingClientRect().top - pageShift() + window.scrollY + SCROLL_OFFSET
 
         const jump = (el) => {
             const y = Math.max(0, targetY(el))
-            // "instant" so a CSS scroll-behavior: smooth can never turn the landing jump into an animation
             window.scrollTo({ top: y, behavior: "instant" })
         }
         const offBy = (el) => Math.abs(targetY(el) - window.scrollY)
@@ -645,12 +590,10 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             announcePageLanded()
         }
 
-        // The visitor takes over: stop correcting immediately
         userEvents.forEach((ev) => window.addEventListener(ev, finish, { passive: true }))
 
         landingRef.current = true
 
-        // Re-correct only when the page actually changes height
         const watchLayout = (el) => {
             let pending = false
             ro = new ResizeObserver(() => {
@@ -661,21 +604,20 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                     if (cancelled) return
                     if (offBy(el) > 1) jump(el)
                     clearTimeout(quietTimer)
-                    quietTimer = setTimeout(finish, 400) // 400ms of no layout change = settled
+                    quietTimer = setTimeout(finish, 400)
                 })
             })
             ro.observe(document.documentElement)
             quietTimer = setTimeout(finish, 400)
-            hardStop = setTimeout(finish, 2500) // never listen forever
+            hardStop = setTimeout(finish, 2500)
         }
 
         const land = (el) => {
-            jump(el) // this runs before paint, so the first frame is already at the section
+            jump(el)
             const fontsReady = document.fonts?.ready ?? Promise.resolve()
             fontsReady.then(() => {
                 if (cancelled) return
                 raf = requestAnimationFrame(() => {
-                    // one frame for the font swap to re-wrap the hero
                     if (cancelled) return
                     if (offBy(el) > 1) jump(el)
                     watchLayout(el)
@@ -687,7 +629,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         if (first) {
             land(first)
         } else {
-            // Section not mounted yet: wait frame by frame (max ~4s)
             let frames = 0
             const poll = () => {
                 if (cancelled) return
@@ -702,8 +643,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         return finish
     }, [location.pathname, location.hash])
 
-    /* ---------- navigation ---------- */
-
     const handleNavClick = (e, targetId) => {
         e.preventDefault()
         const wasOpen = menuOpen
@@ -715,12 +654,10 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
 
         const run = () => {
-            // Work has its own page
             if (targetId === "#work") {
                 if (location.pathname !== WORK_ROUTE) go(WORK_ROUTE)
                 return
             }
-            // Off the homepage: remember the section, play the page transition, then land on it
             if (location.pathname !== "/") {
                 try {
                     sessionStorage.setItem(PENDING_SCROLL_KEY, targetId)
@@ -728,7 +665,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 go("/" + targetId)
                 return
             }
-            // Tell the page a header link is about to scroll, so section reveals can wait for the landing
             window.dispatchEvent(new CustomEvent("header-anchor", { detail: targetId }))
             if (scrollToTarget) {
                 scrollToTarget(targetId)
@@ -737,7 +673,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             }
         }
 
-        // Wait for the menu overlay to finish closing so scrolling is unlocked.
         if (wasOpen) setTimeout(run, 650)
         else run()
     }
@@ -755,9 +690,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
     }
 
-    /* ---------- colors ---------- */
-
-    // Always white: mix-blend-difference on the <header> inverts it over light backgrounds
     const textColorClass = "text-white"
 
     const logoSize = "h-[28px] lg:h-[34px] w-auto block"
@@ -767,18 +699,15 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             <header
                 ref={headerRef}
                 style={{ opacity }}
-                className="fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none mix-blend-difference"
+                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none mix-blend-difference ${BDO_FONT}`}
             >
-                {/* Content row: 12-column grid, 20px gutters */}
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
-                    {/* Logo */}
                     <div className="col-span-6 pointer-events-auto">
                         <a href="/" onClick={handleLogoClick} className="relative inline-block cursor-pointer" aria-label="Home">
                             <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className={logoSize} />
                         </a>
                     </div>
 
-                    {/* Desktop nav (1024px and up): 4 plain text links spread from column 7 to the right edge */}
                     <nav
                         className={`hidden lg:flex col-start-7 col-span-6 items-center justify-between pointer-events-none ${textColorClass}`}
                     >
@@ -800,7 +729,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                         </a>
                     </nav>
 
-                    {/* Mobile + tablet Menu label (below 1024px), no hover animation */}
                     <div className="lg:hidden col-span-6 flex justify-end pointer-events-auto">
                         <button
                             ref={menuBtnRef}
@@ -816,7 +744,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 </div>
             </header>
 
-            {/* Tablet only (768-1023px): click outside the dropdown card to close it */}
             {menuOpen && (
                 <div
                     aria-hidden="true"
@@ -825,25 +752,19 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 />
             )}
 
-            {/* Menu: full screen on phone (<768px), rounded dropdown card on tablet (768-1023px) */}
             <div
                 id="mobile-menu"
                 ref={mobileMenuRef}
                 style={{ display: "none" }}
-                className="lg:hidden fixed z-[100] bg-black text-white inset-0 overflow-hidden md:inset-auto md:top-[10px] md:right-[10px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:rounded-[16px]"
+                className={`lg:hidden fixed z-[100] bg-black text-white inset-0 overflow-hidden md:inset-auto md:top-[10px] md:right-[10px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:rounded-[16px] ${BDO_FONT}`}
             >
                 <div className="absolute top-0 right-0 flex flex-col w-[100vw] h-[100dvh] px-[20px] pb-[40px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:p-[20px]">
-                    {/* Phone: same 80px row as the header so the logo sits where it does in the bar.
-                        Tablet: the header logo stays visible outside the card. */}
                     <div className="flex items-center w-full h-[80px] flex-none md:hidden">
                         <a href="/" onClick={handleLogoClick} className="block cursor-pointer" aria-label="Home">
                             <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className="h-[28px] w-auto block" />
                         </a>
                     </div>
 
-                    {/* Close: box in the card's top-right corner (phone and tablet).
-                        Same box as the header Menu button. A white pill grows from the centre of the
-                        MENU word behind the label, and MENU crossfades into CLOSE. No hover animation. */}
                     <button
                         ref={closeBtnRef}
                         type="button"
@@ -862,7 +783,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                         </span>
                     </button>
 
-                    {/* Main links. Phone: sit 24px above the divider over the socials. Tablet: start 22% down the card (matches the Figma frame) */}
                     <nav className="flex flex-col mt-auto mb-[24px] md:mt-0 md:mb-0 md:absolute md:left-0 md:right-0 md:top-[22%] md:px-[40px]">
                         {NAV.map(({ label, target }, idx) => (
                             <a
@@ -871,7 +791,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                                 onClick={(e) => handleNavClick(e, target)}
                                 className="block w-fit cursor-pointer"
                             >
-                                <Roll text={label} className="H3 !leading-[1.12] uppercase !whitespace-nowrap max-md:!text-[clamp(28px,8.2vw,36px)]">
+                                <Roll text={label} className={`H3 ${BDO_FONT} !leading-[1.12] uppercase !whitespace-nowrap max-md:!text-[clamp(28px,8.2vw,36px)]`}>
                                     <MaskRevealText
                                         as="span"
                                         mode="words"
@@ -887,16 +807,14 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                         ))}
                     </nav>
 
-                    {/* Bottom block pinned to the card bottom: divider, socials, divider, Get In Touch */}
                     <div className="md:mt-auto flex flex-col md:px-[20px] md:pb-[28px]">
                         <div className="h-px w-full bg-white/15 mb-[20px]" />
 
-                        {/* Socials */}
                         <div className="flex items-start justify-between">
                             <div className="flex flex-col gap-[4px]">
                                 {SOCIALS_LEFT.map(({ label, href }, idx) => (
                                     <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="block w-fit cursor-pointer">
-                                        <Roll text={label} className="Nav !text-[16px] uppercase">
+                                        <Roll text={label} className={`Nav ${BDO_FONT} !text-[16px] uppercase`}>
                                             <MaskRevealText
                                                 as="span"
                                                 mode="words"
@@ -915,14 +833,13 @@ export default function Header({ opacity = 1, scrollToTarget }) {
 
                         <div className="h-px w-full bg-white/15 mt-[16px]" />
 
-                        {/* Get In Touch */}
                         <FitWidth className="mt-[16px]">
                             <a
                                 href={GET_IN_TOUCH.href}
                                 onClick={() => setMenuOpen(false)}
                                 className="block w-fit cursor-pointer"
                             >
-                                <Roll text="GET IN TOUCH" className="H3 !text-[1em] !leading-[1.05] uppercase block">
+                                <Roll text="GET IN TOUCH" className={`H3 ${BDO_FONT} !text-[1em] !leading-[1.05] uppercase block`}>
                                     <MaskRevealText
                                         as="span"
                                         mode="words"

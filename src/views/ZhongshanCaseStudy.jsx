@@ -2,7 +2,8 @@
 //
 // Zhongshan rebuilt on the Yimaj / Weyra / Origen layout system: full-viewport media screens with
 // 20px gaps, numbered text chapters on a 12-col grid, animated PaletteSwatches colour section.
-// The hero is unchanged.
+// The hero is unchanged. The Inter specimen is now live type (TypeSpecimen) over a texture-only
+// background, so it can never be cropped.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useOutletContext } from "react-router-dom"
@@ -15,6 +16,7 @@ import LineMaskText from "../components/LineMaskText"
 import { usePageReady, usePageHeroReady, usePageTransition } from "../components/PageTransitionOverlay"
 import NextProject from "../components/NextProject"
 import PaletteSwatches from "../components/PaletteSwatches"
+import TypeSpecimen from "../components/TypeSpecimen"
 import ZhongshanTablet from "../components/ZhongshanTablet"
 import ZhongshanLogoAnimation from "../components/ZhongshanLogoAnimation"
 import { useIsMobile } from "../components/MobileImageGroups"
@@ -34,13 +36,6 @@ const CS_HERO_SCRIM =
 
 gsap.registerPlugin(ScrollTrigger)
 
-/*
-  FULL-SCREEN LAYOUT SYSTEM (same as Yimaj / Weyra / Origen)
-  On desktop every section fills the viewport (100dvh) with a 20px gap between media sections
-  (horizontal padding comes from --page-pad on <main>, vertical spacing from lg:pt-[20px]).
-  Text chapters sit on a 12-col grid: label in cols 1–3, title from col 3, body from col 9.
-*/
-
 const HERO_POS_MOBILE = "50% 30%"
 const HERO_POS_DESKTOP = "50% 50%"
 
@@ -52,13 +47,13 @@ const HERO_TEXT =
 // Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
   hero: "/zhongshan-house.jpg",
-  logoBackground: "/zhongshan-background.jpeg", // backdrop for the coded logo animation
+  logoBackground: "/zhongshan-background.jpeg",
   logoConstruction: "/zhongshan-logo-construction.jpg",
   brass: "/zhongshan-brass.jpg",
   tabletScene: "/zhongshan-type-tablet.webp",
   tabletPlan: "/zhongshan-floorplan.webp",
   tabletLogo: "/zhongshan-logo.svg",
-  font: "/zhongshan-font.jpg",
+  fontBg: "/zhongshan-type-background.jpg", // texture ONLY, no text baked in (type is live, see TypeSpecimen)
   book: "/zhongshan-book.jpg",
   colorTexture: "/zhongshan-color-texture.jpg",
   colorTexture2: "/zhongshan-color-texture2.jpg",
@@ -110,7 +105,6 @@ const CHAPTERS = {
   ],
 }
 
-// Colour palette for <PaletteSwatches /> — three columns of two swatches, then a gradient column.
 const PRUSSIAN_INK = "#0F192B"
 const PLATINUM_INK = "#F0F6F6"
 const ZHONGSHAN_PALETTE = [
@@ -141,19 +135,26 @@ const ZHONGSHAN_PALETTE = [
 ]
 const PALETTE_FONT = "'Inter Variable', 'InterVariable', Inter, system-ui, sans-serif"
 
+const ZHONGSHAN_SPECIMEN_FONTS = [
+  {
+    label: "Primary font",
+    nameLines: ["Inter", "Variable"],
+    glyph: "Aa",
+    fontFamily: PALETTE_FONT,
+    fontWeight: 400,
+  },
+]
+
 const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
 
-// Chapter typography (sentence case, large, tight), identical to Yimaj / Weyra / Origen
 const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:pretty] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em] max-md:![font-size:clamp(44px,12.5vw,60px)]`
 const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
 
-// A full-viewport media screen: 20px top on desktop, so adjacent media screens sit 20px apart
 const MEDIA_SCREEN =
   "w-full pt-[12px] md:pt-[16px] lg:pt-[20px] lg:h-[100dvh] lg:min-h-[640px] lg:flex lg:flex-col lg:box-border"
-// Grid that stretches to fill the remaining screen height on desktop
 const FILL = "lg:flex-1 lg:min-h-0"
 const GAP = "gap-[12px] md:gap-[16px] lg:gap-[20px]"
 
@@ -163,7 +164,6 @@ const Fill = ({ className = "", parallax = false, ...props }) => (
   <Img parallax={parallax} className={`!absolute !inset-0 !w-full !h-full !aspect-auto ${className}`} {...props} />
 )
 
-// Media cell: mobile/tablet uses its aspect ratio, desktop fills the grid track
 const Cell = ({ className = "", top = false, children }) => (
   <div
     className={`relative w-full overflow-hidden ${
@@ -216,8 +216,6 @@ function NearViewportVideoSlot({
   )
 }
 
-// Turns <>Line one<br />Line two</> into "Line one\nLine two" so MaskRevealText can
-// reveal each authored line as one unit (mode="lines" only splits plain strings).
 const titleToLines = (node) => {
   const inner = React.isValidElement(node) && node.type === React.Fragment ? node.props.children : node
   return React.Children.toArray(inner)
@@ -229,8 +227,6 @@ const titleToLines = (node) => {
     .join("\n")
 }
 
-// Numbered text chapter: "01 / Brand Direction" + large title + body paragraphs
-// Desktop: staggered diagonal — label top-left, headline mid-left (stepped in), body bottom-right
 function Chapter({ number, label, title, paragraphs }) {
   return (
     <section
@@ -249,7 +245,6 @@ function Chapter({ number, label, title, paragraphs }) {
           </span>
         </div>
 
-        {/* One mask-slide per line, no fade: 0.8s, 0.1s stagger, expo.out (Osmo's recipe). */}
         <MaskRevealText
           as="h2"
           mode="lines"
@@ -320,7 +315,6 @@ export default function ZhongshanCaseStudy() {
     }
   }, [])
 
-  // Hero image scales down together with the page slide-up; runs longer so it keeps settling after the slide lands
   useEffect(() => {
     if (!heroReady || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -329,7 +323,6 @@ export default function ZhongshanCaseStudy() {
     return () => ctx.revert()
   }, [heroReady])
 
-  // Meta row fade + unified GSAP scroll-arrow cue
   useEffect(() => {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
@@ -346,8 +339,6 @@ export default function ZhongshanCaseStudy() {
     return () => ctx.revert()
   }, [ready])
 
-  // Heavy non-critical work (idle image preload, video queue, ScrollTrigger refresh) waits until the
-  // hero intro has finished, so it can't steal frames from the slide-up / scale-in.
   const [introSettled, setIntroSettled] = useState(false)
   useEffect(() => {
     if (!heroReady) return
@@ -355,7 +346,6 @@ export default function ZhongshanCaseStudy() {
     return () => clearTimeout(t)
   }, [heroReady])
 
-  // Refresh ScrollTrigger when page settles or mobile/desktop layout switches
   useEffect(() => {
     if (!ready || !introSettled) return
     const t = gsap.delayedCall(0.3, () => ScrollTrigger.refresh())
@@ -372,8 +362,6 @@ export default function ZhongshanCaseStudy() {
   useCaseStudyReveal(rootRef)
   const releasedCount = useQueuedVideoIndices(VIDEO_SRCS, videoGateEnabled)
 
-  // Videos always fill (crop to) their frame, so the frame edge is the video edge and the 20px gaps
-  // stay exact. Without this a video can letterbox and the white bars read as extra margin.
   const renderVideoFill = (
     src,
     alt = "",
@@ -459,7 +447,7 @@ export default function ZhongshanCaseStudy() {
               mode="words"
               active={ready}
               delay={0.25}
-              className="CaseH1 lg:col-start-7 lg:col-span-6 lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap w-full max-w-full !tracking-[-0.03em] !text-[14.6cqw] lg:!text-[116px]"
+              className="CaseH1 lg:col-start-7 lg:col-span-6 lg:justify-self-start lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap w-full max-w-full !tracking-[-0.03em] !text-[14.6cqw] lg:!text-[116px]"
             >
               {HERO_TITLE}
             </MaskRevealText>
@@ -521,14 +509,28 @@ export default function ZhongshanCaseStudy() {
             </Cell>
           </section>
 
-          {/* Inter type specimen | product books (two-up) */}
+          {/* Inter type specimen (live type) | product books (two-up) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
             <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${GAP} ${FILL}`}>
               <Cell className="aspect-[726/962]">
-                <Fill src={ASSETS.font} alt="Inter Variable type specimen" parallax={false} />
+                <TypeSpecimen
+                  background={ASSETS.fontBg}
+                  backgroundColor="#1b1b1b"
+                  ariaLabel="Inter Variable type specimen"
+                  fonts={ZHONGSHAN_SPECIMEN_FONTS}
+                  labelTop="14cqh"
+                  glyphBottom="5cqh"
+                  nameSize="min(6.4cqw, 5cqh)"
+                  glyphSize="min(60cqw, 43cqh)"
+                />
               </Cell>
               <Cell className="aspect-[726/962]">
-                <Fill src={ASSETS.book} alt="Stack of teal Zhongshan product books" parallax={false} />
+                <Fill
+                  src={ASSETS.book}
+                  alt="Stack of teal Zhongshan product books"
+                  parallax={false}
+                  imgClassName="object-[100%_50%]"
+                />
               </Cell>
             </div>
           </section>
