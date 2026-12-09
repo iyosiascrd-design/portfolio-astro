@@ -43,8 +43,8 @@ const HERO_TEXT =
 const ASSETS = {
   hero: "/origen-hero.jpg",
   beans: "/origen-logo 2.mp4",
-  construction1: "/origen-logo-constuction%201.jpg",
-  construction2: "/origen-logo-constuction%202.jpg",
+  construction1: "/origen-logo-constuction 1.jpg",
+  construction2: "/origen-logo-constuction 2.jpg",
   typeTreatment: "/origen-type-treatment.webm",
   billboard: "/origen-billboard.jpg",
   paletteBg: "/origen-landscape.jpg",

@@ -46,7 +46,7 @@ const WEYRA_LETTER_SPACING_EM = -0.02
 const ASSETS = {
   hero: "/weyra-hero.jpg",
   stage: "/weyra-logo 2.mp4",
-  story: "/weyra-logo-construction 2 .jpeg",
+  story: "/weyra-logo-construction 2.jpg",
   clothing: "/weyra-clothing.jpg",
   typeTreatment: "/weyra-type-treatment.webm",
   billboard: "/Weyra-Billboard 2.jpeg", // NEW: "Voices That Build" billboard
