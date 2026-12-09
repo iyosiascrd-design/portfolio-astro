@@ -3,11 +3,23 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from "react"
 // three.js + gsap live in the ServicesWall chunk. This wrapper keeps that chunk
 // out of the first load and only fetches it when the section is about to scroll
 // into view. The wrapper reserves the section's height so nothing shifts.
-const ServicesWall = lazy(() => import("./ServicesWall"))
+const loadServicesWall = () => import("./ServicesWall")
+const ServicesWall = lazy(loadServicesWall)
 
 export default function ServicesWallLazy(props) {
   const holderRef = useRef(null)
   const [near, setNear] = useState(false)
+
+  // Warm the HTTP cache once the page has settled, so the chunk is already local when
+  // the visitor scrolls here. Nothing mounts, so no WebGL work happens early.
+  useEffect(() => {
+    const warm = () => loadServicesWall().catch(() => {})
+    const id = setTimeout(
+      () => ("requestIdleCallback" in window ? window.requestIdleCallback(warm) : warm()),
+      6000
+    )
+    return () => clearTimeout(id)
+  }, [])
 
   useEffect(() => {
     const el = holderRef.current
@@ -22,7 +34,7 @@ export default function ServicesWallLazy(props) {
           io.disconnect()
         }
       },
-      { rootMargin: "800px 0px" }
+      { rootMargin: "250px 0px" }
     )
     io.observe(el)
     return () => io.disconnect()
