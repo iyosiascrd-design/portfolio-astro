@@ -70,12 +70,12 @@ const listRowVariants = {
 }
 
 const listDividerVariants = {
-  hidden: { scaleX: 0, opacity: 0.4 },
+  hidden: { scaleX: 0, opacity: 0 },
   show: {
     scaleX: 1,
     opacity: 1,
     transition: {
-      duration: 1.8,
+      duration: 1.2,
       ease: LIST_REVEAL_EASE,
     },
   },
@@ -305,6 +305,8 @@ const EXPERTISE_CURSOR = {
 }
 const EXPERTISE_SHIFT = 14
 const SITE_GREY = "#cccccc"
+// Expertise row dividers: a faint hairline (semi-transparent so it adapts to the section background)
+const SITE_DIVIDER = "rgba(0, 0, 0, 0.1)"
 const SITE_SECONDARY_GREY = "#71717b"
 const SERVICE_INACTIVE_GREY = "#999999"
 
@@ -2242,9 +2244,9 @@ export default function Home() {
                 active={pageReady}
                 delay={0.1}
                 stagger={0.08}
-                className="H2 hero-title rwd-balance max-md:![text-wrap:pretty] max-md:!text-[40px] max-md:!leading-[1.1] sm:max-md:portrait:text-left sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-white m-0 p-0 uppercase"
+                className="H2 hero-title ![font-family:var(--font-body)] rwd-balance max-md:![text-wrap:pretty] max-md:!text-[40px] max-md:!leading-[1.1] sm:max-md:portrait:text-left sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-white m-0 p-0"
               >
-                {"What if your brand\nmatched what you\nhave built?"}
+                {"What If Your Brand\nMatched What You\nHave Built?"}
               </MaskRevealText>
 
               {/* Authored line breaks only fit once the copy column is ~390px+ (>=1600px wide).
@@ -2532,7 +2534,7 @@ export default function Home() {
                       >
                         <motion.div
                           variants={listDividerVariants}
-                          style={{ backgroundColor: SITE_GREY }}
+                          style={{ backgroundColor: SITE_DIVIDER }}
                           className="w-full h-[1px] origin-left"
                         />
 
@@ -2642,7 +2644,7 @@ export default function Home() {
                   <motion.li
                     aria-hidden="true"
                     variants={listDividerVariants}
-                    style={{ backgroundColor: SITE_GREY }}
+                    style={{ backgroundColor: SITE_DIVIDER }}
                     className="w-full h-[1px] origin-left list-none"
                   />
                 </motion.ul>

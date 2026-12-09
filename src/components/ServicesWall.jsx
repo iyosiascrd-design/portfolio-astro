@@ -960,7 +960,8 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           const isActive = activeId === service.id
           const isDim = activeId != null && !isActive
           const tone = isActive ? "!text-[#f2f2f2]" : isDim ? "!text-[#575757]" : "!text-[#cfcfcf]"
-          const line = isActive ? "border-white" : isDim ? "border-[#575757]" : "border-[#cfcfcf]/70"
+          // Faint hairlines, identical in every state (idle, hover, dim) so they never distract
+          const line = "border-white/[0.16]"
           const open = !isDesktop && (activeId ?? services[0]?.id) === service.id
           return (
             <li

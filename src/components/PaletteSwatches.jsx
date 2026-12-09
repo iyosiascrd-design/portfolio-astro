@@ -4,6 +4,11 @@
 // another, hold, then leave through the top. Loops while on screen, pauses off screen.
 // Fills its parent (absolute inset-0), so put it inside a positioned box with a size.
 //
+// On mobile (below `mobileQuery`) the columns are flattened into full-width horizontal bands:
+// name on the left, hex on the right, in a fixed readable size. Bands sweep in from the right
+// one after another (top → bottom), hold, then leave to the left. Give the card a tall-ish
+// aspect on mobile so every band gets ~36px+ of height.
+//
 // Usage:
 //   <PaletteSwatches
 //     columns={[
@@ -14,18 +19,39 @@
 //   />
 //
 // Each column is an array of swatches stacked top to bottom (any count per column).
-// `ink` is the text colour on that swatch; `rgb` and `cmyk` are optional.
+// `ink` is the text colour on that swatch; `rgb` and `cmyk` are optional (desktop only).
 //
 // A swatch can also be a gradient that carries several labels:
 //   { gradient: "linear-gradient(to bottom, #F5F4BE 0%, #C37337 43%, #050505 100%)",
 //     stops: [{ name: "Lemon Green", hex: "#F5F4BE", top: "5.5%", ink: "#2B1D15" }, …] }
-// `top` is where the label sits down the swatch (any CSS length / percentage).
+// `top` is where the label sits down the swatch on desktop (any CSS length / percentage).
+// On mobile the gradient becomes a single left → right band labelled "Gradient".
 
-import React, { useLayoutEffect, useRef } from "react"
+import React, { useLayoutEffect, useRef, useState, useEffect } from "react"
 import gsap from "gsap"
 import { prefersReducedMotion } from "../lib/useCaseStudyReveal"
 
 const DEFAULT_FONT = "'Acumin Variable Concept', 'acumin-variable', system-ui, sans-serif"
+const DEFAULT_MOBILE_QUERY = "(max-width: 767px)"
+
+// True while the viewport matches `query`. Starts with the right value on the client so the
+// first paint already uses the correct layout.
+function useMatchMedia(query) {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query).matches : false
+  )
+  useEffect(() => {
+    if (!window.matchMedia) return
+    const mq = window.matchMedia(query)
+    const onChange = () => setMatches(mq.matches)
+    onChange()
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [query])
+  return matches
+}
+
+// ---------- Desktop: columns ----------
 
 function Swatch({ name, hex, rgb, cmyk, ink = "#000", fontFamily }) {
   return (
@@ -79,6 +105,63 @@ function GradientSwatch({ gradient, stops = [], fontFamily }) {
   )
 }
 
+// ---------- Mobile: horizontal bands ----------
+
+const BAND_TEXT = {
+  // Compact label size: ~11px at 350px card width, never below 10px or above 13px
+  fontSize: "clamp(10px, 3.1cqw, 13px)",
+  lineHeight: 1.2,
+  letterSpacing: "-0.005em",
+  fontWeight: 400,
+}
+
+function BandLabel({ name, hex, ink = "#000", fontFamily }) {
+  return (
+    <div
+      className="flex flex-1 min-h-0 items-center justify-between gap-[12px]"
+      style={{ color: ink, padding: "0 4.5cqw", fontFamily, ...BAND_TEXT }}
+    >
+      <span className="min-w-0 truncate">{name}</span>
+      <span className="shrink-0 whitespace-nowrap tabular-nums">{hex}</span>
+    </div>
+  )
+}
+
+function Band({ name, hex, ink = "#000", fontFamily }) {
+  return (
+    <div
+      data-swatch-anim
+      className="flex flex-1 min-h-0 will-change-transform"
+      style={{ backgroundColor: hex }}
+    >
+      <BandLabel name={name} hex={hex} ink={ink} fontFamily={fontFamily} />
+    </div>
+  )
+}
+
+// Gradient on mobile: its stops repeat colours already listed in the bands above, so it is
+// shown as ONE band with the ramp running left → right and a single "Gradient" label.
+// (Set `mobileLabel` on the swatch to change the text.)
+function GradientBand({ gradient, stops = [], mobileLabel = "Gradient", fontFamily }) {
+  const horizontal = gradient
+    .replace(/to bottom/g, "to right")
+    .replace(/\b180deg\b/g, "90deg")
+  return (
+    <div
+      data-swatch-anim
+      className="flex flex-1 min-h-0 will-change-transform"
+      style={{ background: horizontal }}
+    >
+      <div
+        className="flex flex-1 min-h-0 items-center"
+        style={{ color: stops[0]?.ink ?? "#000", padding: "0 4.5cqw", fontFamily, ...BAND_TEXT }}
+      >
+        <span>{mobileLabel}</span>
+      </div>
+    </div>
+  )
+}
+
 export default function PaletteSwatches({
   columns,
   backgroundSrc,
@@ -86,6 +169,7 @@ export default function PaletteSwatches({
   backgroundColor = "#4a8fe0",
   fontFamily = DEFAULT_FONT,
   ariaLabel = "Colour palette",
+  mobileQuery = DEFAULT_MOBILE_QUERY, // below this the palette becomes horizontal bands
   // Timing (seconds)
   duration = 0.9, // each column's slide in / out
   stagger = 0.1, // delay between columns (left → right)
@@ -95,32 +179,43 @@ export default function PaletteSwatches({
   className = "",
 }) {
   const rootRef = useRef(null)
+  const isMobile = useMatchMedia(mobileQuery)
 
-  // Layout effect so the columns are placed off screen before the first paint (no flash)
+  // Layout effect so the swatches are placed off screen before the first paint (no flash)
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
-    const cols = root.querySelectorAll("[data-swatch-col]")
+    const items = root.querySelectorAll(isMobile ? "[data-swatch-anim]" : "[data-swatch-col]")
+    if (!items.length) return
+
+    // Desktop columns move vertically; mobile bands sweep in from the right, out to the left
+    const axis = isMobile ? "xPercent" : "yPercent"
+    const resetAxis = isMobile ? "x" : "y"
+    const from = 101
+    const to = isMobile ? -101 : -101
 
     // Reduced motion: just show the palette
     if (prefersReducedMotion()) {
-      gsap.set(cols, { y: 0, yPercent: 0 })
+      gsap.set(items, { x: 0, y: 0, xPercent: 0, yPercent: 0 })
       return
     }
 
+    // With many bands, keep the whole cascade to roughly 0.9s
+    const step = isMobile ? Math.min(stagger, 0.9 / items.length) : stagger
+
     let tl
     const ctx = gsap.context(() => {
-      // Only yPercent moves the columns; y stays 0 so nothing gets stuck part way
-      gsap.set(cols, { y: 0, yPercent: 101 })
+      // Only the percent axis moves the items; x / y stay 0 so nothing gets stuck part way
+      gsap.set(items, { x: 0, y: 0, xPercent: 0, yPercent: 0, [axis]: from })
 
-      // Loop: columns rise one after another → hold → leave through the top one after another
+      // Loop: items arrive one after another → hold → leave one after another
       // → background shows briefly → repeat
       tl = gsap.timeline({ paused: true, repeat: -1, repeatDelay: pause })
       tl.fromTo(
-        cols,
-        { yPercent: 101 },
-        { yPercent: 0, duration, ease: "power3.inOut", stagger, immediateRender: false }
-      ).to(cols, { yPercent: -101, duration, ease: "power3.inOut", stagger }, `+=${hold}`)
+        items,
+        { [axis]: from },
+        { [axis]: 0, duration, ease: "power3.inOut", stagger: step, immediateRender: false }
+      ).to(items, { [axis]: to, duration, ease: "power3.inOut", stagger: step }, `+=${hold}`)
     }, root)
 
     // Play while on screen, pause when it leaves. IntersectionObserver works with any
@@ -146,7 +241,10 @@ export default function PaletteSwatches({
       io.disconnect()
       ctx.revert()
     }
-  }, [columns, duration, stagger, hold, pause, visibleAmount])
+  }, [columns, isMobile, duration, stagger, hold, pause, visibleAmount])
+
+  // Mobile: flatten every column into one stack of bands, left column first
+  const bands = isMobile ? columns.flat() : null
 
   return (
     <div
@@ -164,28 +262,41 @@ export default function PaletteSwatches({
           className="absolute inset-0 w-full h-full object-cover"
         />
       )}
-      <div
-        className="absolute inset-0 grid"
-        style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
-        role="img"
-        aria-label={ariaLabel}
-      >
-        {columns.map((col, i) => (
-          <div
-            key={i}
-            data-swatch-col
-            className="flex flex-col h-full will-change-transform"
-          >
-            {col.map((s, j) =>
-              s.gradient ? (
-                <GradientSwatch key={`gradient-${j}`} {...s} fontFamily={fontFamily} />
-              ) : (
-                <Swatch key={`${s.name}-${s.hex}`} {...s} fontFamily={fontFamily} />
-              )
-            )}
-          </div>
-        ))}
-      </div>
+
+      {isMobile ? (
+        <div className="absolute inset-0 flex flex-col" role="img" aria-label={ariaLabel}>
+          {bands.map((s, j) =>
+            s.gradient ? (
+              <GradientBand key={`gradient-${j}`} {...s} fontFamily={fontFamily} />
+            ) : (
+              <Band key={`${s.name}-${s.hex}-${j}`} {...s} fontFamily={fontFamily} />
+            )
+          )}
+        </div>
+      ) : (
+        <div
+          className="absolute inset-0 grid"
+          style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
+          role="img"
+          aria-label={ariaLabel}
+        >
+          {columns.map((col, i) => (
+            <div
+              key={i}
+              data-swatch-col
+              className="flex flex-col h-full will-change-transform"
+            >
+              {col.map((s, j) =>
+                s.gradient ? (
+                  <GradientSwatch key={`gradient-${j}`} {...s} fontFamily={fontFamily} />
+                ) : (
+                  <Swatch key={`${s.name}-${s.hex}`} {...s} fontFamily={fontFamily} />
+                )
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

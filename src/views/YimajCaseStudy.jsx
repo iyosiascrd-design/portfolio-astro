@@ -129,7 +129,7 @@ const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
 
 // Chapter typography (sentence case, large, tight), identical to Weyra / Origen
-const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:pretty] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em] max-md:![font-size:clamp(44px,12.5vw,60px)]`
 const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
 
@@ -443,7 +443,7 @@ export default function YimajCaseStudy() {
           <Chapter
             number="01"
             label={["The", "Symbol"]}
-            title={<>Ambition connected<br />across generations.</>}
+            title={<>Ambition connected<br />across generations</>}
             paragraphs={CHAPTERS.symbol}
           />
 
@@ -538,7 +538,7 @@ export default function YimajCaseStudy() {
 
           {/* Palette (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[3/4] ${FILL}`}>
               <PaletteSwatches
                 columns={YIMAJ_PALETTE}
                 backgroundSrc={ASSETS.exterior}

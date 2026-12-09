@@ -146,7 +146,7 @@ const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
 
 // Chapter typography (sentence case, large, tight), identical to Yimaj / Weyra / Origen
-const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:pretty] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em] max-md:![font-size:clamp(44px,12.5vw,60px)]`
 const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
 
@@ -473,7 +473,7 @@ export default function ZhongshanCaseStudy() {
           <Chapter
             number="01"
             label={["Brand", "Direction"]}
-            title={<>Technical by nature.<br />Editorial by design.</>}
+            title={<>Technical by nature<br />Editorial by design</>}
             paragraphs={CHAPTERS.direction}
           />
 
@@ -505,7 +505,7 @@ export default function ZhongshanCaseStudy() {
           <Chapter
             number="02"
             label={["The", "Typography"]}
-            title={<>Built on clarity<br />and precision.</>}
+            title={<>Built on clarity<br />and precision</>}
             paragraphs={CHAPTERS.type}
           />
 
@@ -537,13 +537,13 @@ export default function ZhongshanCaseStudy() {
           <Chapter
             number="03"
             label={["The", "Colors"]}
-            title={<>Contrast<br />with purpose.</>}
+            title={<>Contrast<br />with purpose</>}
             paragraphs={CHAPTERS.color}
           />
 
           {/* Palette (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[3/2] ${FILL}`}>
+            <Cell className={`aspect-[3/2] max-md:aspect-[3/4] ${FILL}`}>
               <PaletteSwatches
                 columns={ZHONGSHAN_PALETTE}
                 backgroundSrc={ASSETS.colorTexture}
@@ -571,7 +571,7 @@ export default function ZhongshanCaseStudy() {
           <Chapter
             number="04"
             label={["Brand", "Expression"]}
-            title={<>Bringing it to life<br />with warmth<br />and legacy.</>}
+            title={<>Bringing it to life<br />with warmth<br />and legacy</>}
             paragraphs={CHAPTERS.expression}
           />
 
@@ -624,7 +624,7 @@ export default function ZhongshanCaseStudy() {
           <Chapter
             number="05"
             label={["3D", "Visuals"]}
-            title={<>Making the<br />possibilities tangible.</>}
+            title={<>Making the<br />possibilities tangible</>}
             paragraphs={CHAPTERS.visuals}
           />
 

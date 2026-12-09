@@ -72,7 +72,7 @@ const MEDIA_PLACEHOLDER = "bg-[#ece7df]"
 const CONTAINER = "w-full max-w-[1680px] mx-auto"
 
 // Chapter typography (sentence case, large, tight)
-const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:balance] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em]`
+const TITLE_CLS = `${CS_HEADING} !normal-case [text-wrap:pretty] ![font-size:clamp(40px,5.3vw,88px)] !leading-[1.04] !tracking-[-0.02em] max-md:![font-size:clamp(44px,12.5vw,60px)]`
 const PARA_CLS = `${CS_PARA} [text-wrap:pretty] ![font-size:var(--type-case-body-size)] !text-[#5a5a5a] max-md:leading-[1.45] max-md:tracking-[-0.02em]`
 const LABEL_CLS = "text-[16px] md:text-[20px] leading-[1.15] tracking-[-0.01em] text-black [font-family:var(--font-display)]"
 
@@ -519,7 +519,7 @@ export default function WeyraCaseStudy() {
 
           {/* Palette (full screen) */}
           <section data-header-bg="light" className={MEDIA_SCREEN}>
-            <Cell className={`aspect-[4/3] ${FILL}`}>
+            <Cell className={`aspect-[4/3] max-md:aspect-[3/4] ${FILL}`}>
               <PaletteSwatches
                 columns={WEYRA_PALETTE}
                 backgroundSrc={ASSETS.flags}
