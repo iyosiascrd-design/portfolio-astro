@@ -1840,22 +1840,20 @@ export default function Home() {
 
               <MaskRevealText
                 as="div"
-                mode="lines"
-                linesFrom="md"
+                mode="words"
                 active={pageReady}
-                delay={0.3}
-                stagger={0.06}
+                delay={0.25}
+                stagger={0.03}
                 className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end lg:max-[1599px]:hidden"
               >
                 {"I close the gap between how good your\nbusiness is and how it looks. Through\nthoughtful branding, design, and visual\nstorytelling, I help businesses reflect\ntheir true value, build trust, and make\na lasting impression."}
               </MaskRevealText>
               <MaskRevealText
                 as="div"
-                mode="lines"
-                linesFrom="md"
+                mode="words"
                 active={pageReady}
-                delay={0.3}
-                stagger={0.06}
+                delay={0.25}
+                stagger={0.03}
                 className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end hidden lg:max-[1599px]:block"
               >
                 {"I close the gap between how good your business is and how it looks. Through thoughtful branding, design, and visual storytelling, I help businesses reflect their true value, build trust, and make a lasting impression."}

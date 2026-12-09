@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import * as THREE from "three"
 import gsap from "gsap"
+import MaskRevealText from "./MaskRevealText"
 
 // Globe cluster
 const MAX_CARDS = 28 // safety cap on the globe size (the count normally follows your photos)
@@ -271,6 +272,26 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const intentRef = useRef(null)
   const visibleRef = useRef(true)
   const sizeRef = useRef({ w: 1, h: 1, R: 1, baseW: 1, finalW: 1, finalH: 1 })
+  const [introIn, setIntroIn] = useState(false) // the intro paragraph reveals once, when the section scrolls into view
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    if (typeof IntersectionObserver === "undefined") {
+      setIntroIn(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIntroIn(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.25 }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   const [bad, setBad] = useState(() => new Set()) // extra photos that failed to load
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window === "undefined" || !!window.matchMedia?.("(min-width: 1024px)").matches
@@ -942,14 +963,21 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       </div>
 
       {/* Right, top: intro */}
-      <p
+      <div
         ref={introRef}
-        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] lg:pl-4 z-10 ${copyClass}`}
+        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] lg:pl-4 z-10`}
       >
-        Good brands don’t happen because everything looks nice. They happen
-        when the strategy, identity and experience all point in the same
-        direction. I work across four disciplines to make that happen.
-      </p>
+        <MaskRevealText
+          as="p"
+          mode="words"
+          active={introIn}
+          delay={0.25}
+          stagger={0.03}
+          className={copyClass}
+        >
+          {"Good brands don’t happen because everything looks nice. They happen when the strategy, identity and experience all point in the same direction. I work across four disciplines to make that happen."}
+        </MaskRevealText>
+      </div>
 
       {/* Left, bottom: service list. On phones there is no hover, so a tap selects a
           row and its caption, text and keywords open right under it (the first
