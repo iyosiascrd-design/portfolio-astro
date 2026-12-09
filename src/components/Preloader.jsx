@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import gsap from "gsap"
 import { usePageTransition, shouldPreload, announcePreloadDone, announcePreloadHeroStart, PRELOAD_KEY } from "./PageTransitionOverlay"
 
-const P = {
+const BASE = {
     minWait: 1.2, // s: minimum time the preloader stays up
     maxWait: 6000, // ms: hard cap on waiting for assets
 
@@ -32,6 +32,22 @@ const P = {
     contentDelay: 0.25, // s after reveal starts: page content may animate in
     newPageOffset: 0.15, // fraction of viewport height the new page starts below
 }
+
+// Phones (and PageSpeed's mobile run): same animation, shorter. The hero text can't start
+// until the preloader hands over, so every second here is a second of LCP.
+const IS_MOBILE =
+    typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 767px)").matches
+const MOBILE = {
+    minWait: 0.8,
+    maxWait: 3000, // ms: never hold a slow connection longer than this
+    reelDuration: 0.8,
+    letterStagger: 0.04,
+    rowGap: 0.08,
+    loopMax: 0, // no extra repeat roll while waiting for assets
+    revealLead: 0.3,
+    contentDelay: 0.1, // page text starts this long after the wipe starts
+}
+const P = IS_MOBILE ? { ...BASE, ...MOBILE } : BASE
 
 const ROW_BOUNDS = [
     { yt: -1, yb: 40 },
@@ -71,23 +87,27 @@ function trackLoading(onProgress) {
     const tasks = []
 
     tasks.push(document.fonts?.ready ?? Promise.resolve())
-    tasks.push(
-        document.readyState === "complete"
-            ? Promise.resolve()
-            : new Promise((r) => window.addEventListener("load", r, { once: true }))
-    )
 
-    Array.from(document.images).forEach((img) => {
-        if (img.closest("[data-preloader]")) return
-        if (img.complete) return
-        if (img.loading === "lazy") return
+    // On phones the images keep loading behind the reveal, so only fonts gate the preloader.
+    if (!IS_MOBILE) {
         tasks.push(
-            new Promise((r) => {
-                img.addEventListener("load", r, { once: true })
-                img.addEventListener("error", r, { once: true })
-            })
+            document.readyState === "complete"
+                ? Promise.resolve()
+                : new Promise((r) => window.addEventListener("load", r, { once: true }))
         )
-    })
+
+        Array.from(document.images).forEach((img) => {
+            if (img.closest("[data-preloader]")) return
+            if (img.complete) return
+            if (img.loading === "lazy") return
+            tasks.push(
+                new Promise((r) => {
+                    img.addEventListener("load", r, { once: true })
+                    img.addEventListener("error", r, { once: true })
+                })
+            )
+        })
+    }
 
     const total = tasks.length
     let done = 0
