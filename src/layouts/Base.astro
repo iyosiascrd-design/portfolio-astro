@@ -82,6 +82,22 @@ const ogImageType = IMAGE_TYPES[ext] ?? "image/png"
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
+    <!-- Preload the two fonts used above the fold (Regular = body, Medium = headings) -->
+    <link
+      rel="preload"
+      href="/fonts/BDOGrotesk-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/BDOGrotesk-Medium.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+
     <title>{title}</title>
     <meta name="description" content={description} />
 

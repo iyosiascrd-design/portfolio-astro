@@ -47,8 +47,8 @@
      Mobile (≤768):     40 / 34 / 30 / 26 / 22 / 18
    Line-height tightens and tracking loosens as size drops; both are set once and
    shared by every breakpoint. Only the sizes change per breakpoint.
-   Body scale:     24 (P1, P2) / 18 (Body) / 14 (Caption)
-   UI text:        14 (Nav) / 12 (Label)
+   Body scale:     24 (P1, P2; 20 on mobile) / 16 (Body) / 14 (Caption)
+   UI text:        14 (Nav) / 12 (Label); 13 / 11 on mobile
    ============================================================ */
 :root {
   /* BDO Grotesk is the only typeface: body and headings */
@@ -84,7 +84,7 @@
   --border-light: #cccccc;
 
   /* Headings: 54 base (H1), stepped down at ~1.2-1.25. All values on a 2px grid.
-     H5 (24) and H6 (20) deliberately land on the P1 (24) and body (20) sizes. */
+     H5 (24) deliberately lands on the P1 (24) size on desktop and tablet. */
   --type-h1-size: 54px;
   --type-h1-line-height: 1.05;
   --type-h1-letter-spacing: -0.03em;
@@ -383,7 +383,7 @@ img {
 }
 
 .CaseBody {
-  font-family: var(--font-body); /* Changed from heading font back to body (BDO Grotesk) */
+  font-family: var(--font-body);
   font-size: var(--type-case-body-size);
   line-height: 1.3;
   letter-spacing: -0.01em;

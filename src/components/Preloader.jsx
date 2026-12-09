@@ -38,13 +38,17 @@ const BASE = {
 const IS_MOBILE =
     typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 767px)").matches
 const MOBILE = {
-    minWait: 0.8,
+    minWait: 0.5,
     maxWait: 3000, // ms: never hold a slow connection longer than this
-    reelDuration: 0.8,
-    letterStagger: 0.04,
-    rowGap: 0.08,
+    reelDuration: 0.55,
+    letterStagger: 0.03,
+    rowGap: 0.05,
     loopMax: 0, // no extra repeat roll while waiting for assets
-    revealLead: 0.3,
+    logoHold: 0.05,
+    rollOut: 0.5,
+    revealLead: 0.15,
+    reveal: 0.8,
+    pageExtra: 0.1,
     contentDelay: 0.1, // page text starts this long after the wipe starts
 }
 const P = IS_MOBILE ? { ...BASE, ...MOBILE } : BASE
