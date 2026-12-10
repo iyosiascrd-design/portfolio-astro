@@ -266,6 +266,9 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const capTitleRef = useRef(null)
   const capTextRef = useRef(null)
   const prevActiveRef = useRef(null)
+  const listRef = useRef(null)
+  const pinnedRef = useRef(null) // desktop: the clicked service, held until a click elsewhere
+  const [openId, setOpenId] = useState(null) // phones: whose text stays open under its row
   const [activeId, setActiveId] = useState(null) // hovered service (null = none)
   const [shownId, setShownId] = useState(services[0]?.id ?? null) // whose copy is on the right
   const titleRefs = useRef([])
@@ -500,6 +503,12 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       const mesh = new THREE.Mesh(gl.geo, mat)
       mesh.frustumCulled = false
       mesh.visible = false
+      // Cards stack by renderOrder only. Each gets a fresh depth buffer, so a tilted or
+      // bent card in flight can't slice through its neighbours, yet still hides its own folds.
+      mesh.onBeforeRender = (renderer) => {
+        renderer.state.buffers.depth.setMask(true)
+        renderer.clearDepth()
+      }
       gl.scene.add(mesh)
       textureFor(card.src, (entry) => {
         mat.uniforms.uMap.value = entry.tex
@@ -636,7 +645,11 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
 
         // lift weight: the featured card travels to the center and flattens out
         const c = (S.cards[i] = S.cards[i] || { w: 0, vw: 0, k: 0, vk: 0, vx: 0, vy: 0, px: null, py: 0, zs: 1, cs: 1, dx: 1, dy: 0 })
-        step(c, "w", "vw", S.wTarget[i] ?? 0, lift, dt)
+        const outbound = S.wTarget[i] === 1
+        // the return is critically damped: no overshoot, so it can't bump on landing
+        step(c, "w", "vw", outbound ? 1 : 0, outbound ? lift : { k: lift.k, z: 1 }, dt)
+        // eases the paper effects in on the way out and away on the way back
+        c.o = (c.o ?? 0) + ((outbound ? 1 : 0) - (c.o ?? 0)) * (1 - Math.exp(-dt * 10))
         const w = clamp(c.w, 0, 1)
 
         // lens: push every other card radially out of the way, into the ring
@@ -704,13 +717,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         c.vx += (vxNow - c.vx) * sm
         c.vy += (vyNow - c.vy) * sm
         const speed = Math.hypot(c.vx, c.vy)
-        if (w < 0.01) {
+        if (w < 0.01 && Math.abs(c.k) < 0.01) {
           // still on the globe: it will be pulled toward the center, from this side
           c.zs = z2 < -0.1 ? -1 : 1
           c.cs = sx >= 0 ? 1 : -1
           c.dx = -dx
           c.dy = dy
-        } else if (speed > finalH * 0.2) {
+        } else if (outbound && speed > finalH * 0.2) {
           // in flight: the travel direction follows the real velocity (y up)
           c.dx += (c.vx / speed - c.dx) * sm
           c.dy += (-c.vy / speed - c.dy) * sm
@@ -720,7 +733,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         }
 
         const flying = (w > 0.001 && w < 0.999) || Math.abs(c.vw) > 0.01
-        const pull = reduced || !flying ? 0 : clamp(speed / (finalH * CURL_SPEED_REF), 0, 1)
+        const pull = reduced || !flying ? 0 : clamp(speed / (finalH * CURL_SPEED_REF), 0, 1) * c.o
         step(c, "k", "vk", pull, SPRING.paper, dt)
         if (!flying && Math.abs(c.k) < 0.003 && Math.abs(c.vk) < 0.05) {
           c.k = 0
@@ -738,7 +751,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
 
         // 3D turn while it scales: tip about the axis across the travel
         // direction, roll about the travel direction, twist in the screen plane
-        const rotW = reduced ? 0 : Math.pow(Math.sin(Math.PI * clamp(w, 0, 1)), 0.85)
+        const rotW = reduced ? 0 : Math.pow(Math.sin(Math.PI * clamp(w, 0, 1)), 0.85) * c.o
         axTip.set(-c.dy, c.dx, 0)
         axRoll.set(c.dx, c.dy, 0)
         qTip.setFromAxisAngle(axTip, ROT_TILT * rotW)
@@ -751,7 +764,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         u.uLight.value.copy(worldLight).applyQuaternion(qInv)
 
         // the sheet rises toward the viewer while it travels, then settles
-        const zLift = reduced ? 0 : Math.sin(Math.PI * w) * LIFT_Z
+        const zLift = reduced ? 0 : Math.sin(Math.PI * w) * LIFT_Z * c.o
 
         // depth of field is colour only now: the far side is drained, never blurred
         const far = (1 - depth) * (1 - w)
@@ -850,7 +863,9 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
 
     // pick the matching card closest to the front of the globe
     let pick = -1
-    if (id != null) {
+    if (id != null && cards[S.selected]?.svc === id) {
+      pick = S.selected // already lifted: keep the same card
+    } else if (id != null) {
       let best = -Infinity
       cards.forEach((card, i) => {
         if (card?.svc !== id) return
@@ -873,6 +888,49 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const setTarget = (id) => {
     intentRef.current?.kill()
     intentRef.current = gsap.delayedCall(INTENT_DELAY, () => applyActive(id))
+  }
+
+  // A tap or click anywhere outside the service list sends the card back to the cluster.
+  // Scrolls and globe drags move the pointer, so they don't count as taps.
+  const setTargetRef = useRef(setTarget)
+  setTargetRef.current = setTarget
+  useEffect(() => {
+    let start = null
+    const down = (e) => {
+      start = listRef.current?.contains(e.target) ? null : { x: e.clientX, y: e.clientY }
+    }
+    const up = (e) => {
+      if (!start) return
+      const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y)
+      start = null
+      if (moved > 10) return
+      pinnedRef.current = null
+      // drop focus too, so the same row can be picked again
+      if (listRef.current?.contains(document.activeElement)) document.activeElement.blur()
+      setTargetRef.current(null)
+    }
+    const cancel = () => (start = null)
+    // capture phase, so nothing on the page can swallow the tap first
+    document.addEventListener("pointerdown", down, true)
+    document.addEventListener("pointerup", up, true)
+    document.addEventListener("pointercancel", cancel, true)
+    return () => {
+      document.removeEventListener("pointerdown", down, true)
+      document.removeEventListener("pointerup", up, true)
+      document.removeEventListener("pointercancel", cancel, true)
+    }
+  }, [])
+
+  // Phones/tablets: tapping a row toggles its card, and its text opens and stays open.
+  const onRowTap = (id, isActive) => {
+    setOpenId(id)
+    setTarget(isActive ? null : id)
+  }
+
+  // Desktop: hovering previews; clicking pins until a click outside the list.
+  const onRowClick = (id) => {
+    pinnedRef.current = id
+    setTarget(id)
   }
 
   // Mouse/pen only: touch taps shouldn't leave a stuck hover state.
@@ -983,9 +1041,10 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           row and its caption, text and keywords open right under it (the first
           service starts open, so nothing is hidden). */}
       <ul
+        ref={listRef}
         className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 mt-10 lg:mt-0 p-0 z-10 self-end"
         onPointerLeave={(e) => {
-          if (isDesktop && e.pointerType !== "touch") setTarget(null)
+          if (isDesktop && e.pointerType !== "touch") setTarget(pinnedRef.current)
         }}
       >
         {services.map((service, index) => {
@@ -994,25 +1053,21 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           const tone = isActive ? "!text-[#f2f2f2]" : isDim ? "!text-[#575757]" : "!text-[#cfcfcf]"
           // Faint hairlines, identical in every state (idle, hover, dim) so they never distract
           const line = "border-white/[0.16]"
-          const open = !isDesktop && (activeId ?? services[0]?.id) === service.id
+          const open = !isDesktop && (openId ?? services[0]?.id) === service.id
           return (
             <li
               key={service.id}
               tabIndex={0}
               onPointerEnter={isDesktop ? (e) => onRowPointerEnter(e, service.id) : undefined}
               onFocus={isDesktop ? () => setTarget(service.id) : undefined}
-              onBlur={isDesktop ? () => setTarget(null) : undefined}
-              onClick={!isDesktop ? () => setTarget(isActive ? null : service.id) : undefined}
-              onKeyDown={
-                !isDesktop
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault()
-                        setTarget(isActive ? null : service.id)
-                      }
-                    }
-                  : undefined
-              }
+              onBlur={isDesktop ? () => setTarget(pinnedRef.current) : undefined}
+              onClick={isDesktop ? () => onRowClick(service.id) : () => onRowTap(service.id, isActive)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return
+                e.preventDefault()
+                if (isDesktop) onRowClick(service.id)
+                else onRowTap(service.id, isActive)
+              }}
               aria-expanded={!isDesktop ? open : undefined}
               className={`group border-b ${line} transition-colors duration-300 outline-none focus-visible:border-white cursor-pointer`}
             >
