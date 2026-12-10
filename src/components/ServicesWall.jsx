@@ -1044,7 +1044,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       {/* Right, top: intro */}
       <div
         ref={introRef}
-        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] lg:pl-4 z-10`}
+        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] max-md:mb-6 lg:pl-4 z-10`}
       >
         <MaskRevealText
           as="p"
