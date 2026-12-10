@@ -1832,7 +1832,7 @@ export default function Home() {
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
       `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
-        <div className="pt-[200px]">
+        <div className="pt-[44px] md:pt-[200px]">
           <ServicesWall services={SERVICES_DATA} />
         </div>
 

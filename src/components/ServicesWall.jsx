@@ -990,6 +990,27 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const flat = (str = "") => str.replace(/\n/g, " ")
   const copyClass =
     "svc-keywords !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] m-0"
+  // Phones: size the cluster so it and the list (with its tallest text open) share one screen.
+  useEffect(() => {
+    const list = listRef.current
+    const root = rootRef.current
+    if (!list || !root || isDesktop) return
+    const measure = () => {
+      let rows = 0
+      let tallest = 0
+      Array.from(list.children).forEach((li) => {
+        rows += li.firstElementChild.offsetHeight + 1
+        tallest = Math.max(tallest, li.children[1]?.firstElementChild?.firstElementChild?.offsetHeight ?? 0)
+      })
+      root.style.setProperty("--svc-list-h", `${rows + tallest}px`)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(list)
+    document.fonts?.ready.then(measure)
+    return () => ro.disconnect()
+  }, [isDesktop, services])
+
   const topPad = "lg:pt-[clamp(72px,13svh,150px)]"
 
   return (
@@ -997,7 +1018,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     <section
       ref={rootRef}
       style={{ "--svc-row-h": "clamp(52px, 5.9svh, 86px)" }}
-      className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] lg:pb-5 bg-black text-[#cfcfcf] overflow-hidden"
+      className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] max-md:pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 bg-black text-[#cfcfcf] overflow-hidden"
     >
       {/* Left, top: title */}
       <h2
@@ -1015,7 +1036,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         onPointerCancel={endDrag}
         onPointerLeave={() => (sim.current.cursorPitch = 0)}
         style={{ touchAction: "pan-y" }}
-        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-[56svh] lg:min-h-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
+        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-[56svh] max-md:min-h-0 max-md:h-[max(170px,calc(100svh-var(--svc-list-h,500px)-8px-max(16px,env(safe-area-inset-bottom))))] lg:min-h-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
       >
         <div ref={hostRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
       </div>
@@ -1042,7 +1063,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           service starts open, so nothing is hidden). */}
       <ul
         ref={listRef}
-        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 mt-10 lg:mt-0 p-0 z-10 self-end"
+        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 mt-10 max-md:mt-2 lg:mt-0 p-0 z-10 self-end"
         onPointerLeave={(e) => {
           if (isDesktop && e.pointerType !== "touch") setTarget(pinnedRef.current)
         }}
