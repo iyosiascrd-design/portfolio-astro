@@ -11,6 +11,7 @@ import {
   useScroll,
   useSpring,
   useMotionValue,
+  useTransform,
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
@@ -30,8 +31,17 @@ import { prefetchHero, heroSlugFor, warmAllHeroes } from "../lib/heroPrefetch.js
 
 import MaskRevealText from "../components/MaskRevealText"
 import ServicesWall from "../components/ServicesWallLazy"
-import ScrollFillGroup from "../components/ScrollFillGroup"
 import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
+
+function smoothDamp(current, target, st, smoothTime, dt) {
+  const omega = 2 / Math.max(0.0001, smoothTime)
+  const x = omega * dt
+  const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+  const change = current - target
+  const temp = (st.v + omega * change) * dt
+  st.v = (st.v - omega * temp) * decay
+  return target + (change + temp) * decay
+}
 
 const SMOOTH_SLIDE_EASE = [0.22, 1, 0.36, 1]
 const LIST_REVEAL_EASE = [0.16, 1, 0.3, 1]
@@ -79,16 +89,6 @@ const TICKER_MOBILE_PRIORITY_COUNT = 2
 const TICKER_START_DELAY = 1200
 const TICKER_CARD_RADIUS = "0px"
 const HOVER_INTENT_MS = 110
-
-function smoothDamp(current, target, st, smoothTime, dt) {
-  const omega = 2 / Math.max(0.0001, smoothTime)
-  const x = omega * dt
-  const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
-  const change = current - target
-  const temp = (st.v + omega * change) * dt
-  st.v = (st.v - omega * temp) * decay
-  return target + (change + temp) * decay
-}
 
 const TICKER_ZOOM = {
   minScale: 0.95,
@@ -590,117 +590,81 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
-const RES = 0.5
-const GRADIENT_SMOOTH_S = 0.06
-const TOUCH_MAX_DPR = 1
 const BASE_SHIFT = -1.0
-const SPEED = 2.6
-const BEND = 0.1
-const TOP_BEND = 0.12
+const SPEED = 2.65
+// Arc depth as a fraction of screen height. Change BEND only (up to about 0.16).
+// TOP_BEND must equal BEND, otherwise the colour bands get squeezed and distorted.
+const BEND = 0.16
+const TOP_BEND = BEND
 const STOPS = [
-  [0.0, 5, 5, 5], [0.22, 5, 5, 5], [0.3, 20, 8, 3], [0.43, 52, 18, 5],
-  [0.54, 92, 29, 8], [0.64, 140, 42, 12], [0.75, 205, 82, 34],
-  [0.88, 228, 96, 42], [1.0, 240, 130, 48], [1.1, 243, 152, 60],
-  [1.2, 245, 176, 74], [1.33, 249, 217, 160], [1.44, 253, 241, 224],
-  [1.52, 255, 255, 255], [1.6, 255, 255, 255],
+  [0.0, 5, 5, 5], [0.56, 5, 5, 5], [0.64, 8, 6, 5], [0.72, 17, 8, 4], [0.81, 48, 17, 5],
+  [0.86, 92, 29, 8], [0.91, 140, 42, 12], [0.97, 205, 82, 34],
+  [1.04, 228, 96, 42], [1.1, 240, 130, 48], [1.15, 243, 152, 60],
+  [1.2, 245, 176, 74], [1.26, 248, 210, 146], [1.32, 252, 234, 207],
+  [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
+const MAX_PIXELS = 6e6
 
-const SR_TOP = -0.2
-const SR_SPAN = 2
-const BEND_REDRAW_MS = 32
-const USE_SCROLL_TIMELINE = true
-
-const supportsScrollTimeline = () =>
-  typeof window !== "undefined" &&
-  USE_SCROLL_TIMELINE &&
-  !!window.CSS?.supports?.("animation-timeline: scroll()")
-
-const SUNRISE_CSS = `
-.sunrise-group {
-  position: absolute; left: 0; top: 0; width: 100%;
-  height: ${SR_SPAN * 100}lvh;
-  will-change: transform;
-  transform: translate3d(0, var(--sr-from, 0px), 0);
-}
-.sunrise-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.sunrise-dark, .sunrise-light { position: absolute; left: 0; width: 100%; height: 100lvh; }
-.sunrise-dark { bottom: calc(100% - 2px); background: rgb(5, 5, 5); }
-.sunrise-light { top: calc(100% - 2px); background: #fff; }
-@keyframes sunrise-shift {
-  from { transform: translate3d(0, var(--sr-from), 0); }
-  to { transform: translate3d(0, var(--sr-to), 0); }
-}
-@supports (animation-timeline: scroll()) {
-  .sunrise-group[data-native="true"] {
-    animation: sunrise-shift linear both;
-    animation-timeline: scroll(root block);
-    animation-range: var(--sr-s0) var(--sr-s1);
-  }
-}
-`
-
-const VERT_SHADER = `
-attribute vec2 aPos;
-void main() {
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}
-`
-
-const FRAG_SHADER = `
-precision highp float;
-uniform sampler2D uLut;
-uniform vec2 uRes;
-uniform float uTopDepth;
-uniform float uBottomDepth;
-uniform float uTop;
-uniform float uSpan;
-
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-void main() {
-  float nx = gl_FragCoord.x / max(1.0, uRes.x);
-  float t = 1.0 - (gl_FragCoord.y / max(1.0, uRes.y));
-
-  float dx = nx - 0.5;
-  float arc = 1.0 - 4.0 * dx * dx;
-  float vb = uTop + t * uSpan;
-
-  float w = clamp((1.0 - vb) / 0.6, 0.0, 1.0);
-  float mixFactor = w * w * (3.0 - 2.0 * w);
-  float depth = mix(uBottomDepth, uTopDepth, mixFactor);
-
-  float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
-  float u = (vv * 2047.0 + 0.5) / 2048.0;
-  vec3 col = texture2D(uLut, vec2(u, 0.5)).rgb;
-
-  float r1 = hash12(gl_FragCoord.xy);
-  float r2 = hash12(gl_FragCoord.xy + vec2(17.3, 41.9));
-  float edge = smoothstep(0.02, 0.06, vv) * (1.0 - smoothstep(0.93, 0.975, vv));
-  float dither = (r1 + r2 - 1.0) * (3.2 / 255.0) * edge;
-
-  gl_FragColor = vec4(clamp(col + dither, 0.0, 1.0), 1.0);
-}
-`
-
+// Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
+// quantisation before dithering - that quantisation is what creates visible bands.
 function buildLut() {
+  // Blend in OKLab (perceptual) along a monotone cubic, so there are no kinks at the stops
+  // and no overshoot past black or white.
+  const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
+  const labs = STOPS.map(([, R8, G8, B8]) => {
+    const r = toLin(R8 / 255), g = toLin(G8 / 255), b = toLin(B8 / 255)
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q,
+    ]
+  })
+  const x = STOPS.map((s) => s[0])
+  const n = x.length
+  const tangents = [0, 1, 2].map((c) => {
+    const d = x.slice(1).map((v, i) => (labs[i + 1][c] - labs[i][c]) / (v - x[i]))
+    return x.map((_, i) => {
+      if (i === 0 || i === n - 1 || d[i - 1] * d[i] <= 0) return 0
+      const h0 = x[i] - x[i - 1]
+      const h1 = x[i + 1] - x[i]
+      const w0 = 2 * h1 + h0
+      const w1 = h1 + 2 * h0
+      return (w0 + w1) / (w0 / d[i - 1] + w1 / d[i])
+    })
+  })
+
   const raw = new Float32Array(LUT_SIZE * 3)
   for (let i = 0; i < LUT_SIZE; i++) {
     const v = (i / (LUT_SIZE - 1)) * V_MAX
     let s = 0
-    while (s < STOPS.length - 2 && v > STOPS[s + 1][0]) s++
-    const a = STOPS[s]
-    const b = STOPS[s + 1]
-    const u = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])))
-    raw[i * 3] = a[1] + (b[1] - a[1]) * u
-    raw[i * 3 + 1] = a[2] + (b[2] - a[2]) * u
-    raw[i * 3 + 2] = a[3] + (b[3] - a[3]) * u
+    while (s < n - 2 && v > x[s + 1]) s++
+    const h = x[s + 1] - x[s]
+    const u = Math.min(1, Math.max(0, (v - x[s]) / h))
+    const u2 = u * u
+    const u3 = u2 * u
+    const [L, A, B] = [0, 1, 2].map(
+      (c) =>
+        (2 * u3 - 3 * u2 + 1) * labs[s][c] +
+        (u3 - 2 * u2 + u) * h * tangents[c][s] +
+        (3 * u2 - 2 * u3) * labs[s + 1][c] +
+        (u3 - u2) * h * tangents[c][s + 1]
+    )
+    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
+    const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
+    const q = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+    const rgb = [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q,
+    ]
+    for (let c = 0; c < 3; c++) raw[i * 3 + c] = toSrgb(Math.min(1, Math.max(0, rgb[c])))
   }
   let src = raw
   const R = 40
@@ -718,55 +682,67 @@ function buildLut() {
     }
     src = dst
   }
-  const out = new Uint8ClampedArray(LUT_SIZE * 3)
-  for (let i = 0; i < out.length; i++) out[i] = src[i]
-  return out
+  return src
 }
 
-function createFollower(draw, initial) {
-  let cur = initial
-  let target = initial
-  let raf = 0
-  let last = 0
-  const st = { v: 0 }
+const VERT_SHADER = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`
 
-  const step = (now) => {
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
-    last = now
-    cur = smoothDamp(cur, target, st, GRADIENT_SMOOTH_S, dt)
-    const done = Math.abs(cur - target) < 0.00005 && Math.abs(st.v) < 0.0005
-    if (done) {
-      cur = target
-      st.v = 0
-    }
-    draw(cur)
-    raf = done ? 0 : requestAnimationFrame(step)
-  }
+const FRAG_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uLut;
+uniform vec2 uRes;
+uniform float uShift;
+uniform float uTopDepth;
+uniform float uBottomDepth;
+out vec4 outColor;
 
-  return {
-    set(v) {
-      target = v
-      if (!raf) {
-        last = performance.now()
-        raf = requestAnimationFrame(step)
-      }
-    },
-    jump(v) {
-      cur = target = v
-      st.v = 0
-      draw(v)
-    },
-    stop() {
-      if (raf) cancelAnimationFrame(raf)
-      raf = 0
-    },
-  }
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
+
+void main() {
+  float nx = gl_FragCoord.x / uRes.x;
+  float t = 1.0 - gl_FragCoord.y / uRes.y;
+  float dx = nx - 0.5;
+  float arc = 1.0 - 4.0 * dx * dx;
+  float vb = t + uShift;
+
+  float w = clamp((1.0 - vb) / 0.6, 0.0, 1.0);
+  float m = w * w * (3.0 - 2.0 * w);
+  float depth = mix(uBottomDepth, uTopDepth, m);
+
+  float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
+  vec3 col = texture(uLut, vec2((vv * 2047.0 + 0.5) / 2048.0, 0.5)).rgb;
+
+  // Independent triangular-PDF dither per channel (+-1 LSB), at physical pixel resolution.
+  // Independent channels matter: R, G and B step at different positions in the dark ramp, so a
+  // shared luminance-only noise leaves visible hue-shifted bands.
+  vec2 p = gl_FragCoord.xy;
+  vec3 n = vec3(
+    hash12(p) + hash12(p + vec2(19.7, 43.1)),
+    hash12(p + vec2(71.3, 11.9)) + hash12(p + vec2(5.1, 97.7)),
+    hash12(p + vec2(53.9, 29.3)) + hash12(p + vec2(83.3, 61.7))
+  ) - 1.0;
+  float fade = smoothstep(0.06, 0.11, vv) * (1.0 - smoothstep(0.95, 0.985, vv));
+  col += (n / 255.0) * fade;
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
+  (s) => `rgb(${s[1]},${s[2]},${s[3]}) ${((s[0] / V_MAX) * 100).toFixed(2)}%`
+).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const stageRef = useRef(null)
-  const groupRef = useRef(null)
   const canvasRef = useRef(null)
+  const fallbackRef = useRef(null)
   const toneRef = useRef(onHeaderTone)
   toneRef.current = onHeaderTone
   const [epoch, setEpoch] = useState(0)
@@ -774,7 +750,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const travel = useMotionValue(0)
 
   useEffect(() => {
-    const native = supportsScrollTimeline()
     let anchorTop = 0
     let vh = 0
 
@@ -782,27 +757,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const el = anchorRef?.current
       vh = stageRef.current?.clientHeight || window.innerHeight || 800
       if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
-
-      const g = groupRef.current
-      if (!g || !native) return
-      const s0 = anchorTop - vh
-      if (s0 > 0) {
-        g.style.setProperty("--sr-from", `${(SR_TOP - BASE_SHIFT) * vh}px`)
-        g.style.setProperty("--sr-to", `${(SR_TOP - (BASE_SHIFT + SPEED)) * vh}px`)
-        g.style.setProperty("--sr-s0", `${s0}px`)
-        g.style.setProperty("--sr-s1", `${s0 + vh * 1.5}px`)
-        g.setAttribute("data-native", "true")
-      } else {
-        g.removeAttribute("data-native")
-      }
     }
-
     const update = (y) => {
       if (!vh) return
       const progress = (vh - (anchorTop - y)) / (vh * 1.5)
       travel.set(Math.max(0, Math.min(1, progress)))
     }
-
     const remeasure = () => {
       measure()
       update(window.scrollY)
@@ -824,14 +784,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
   useEffect(() => {
     const stage = stageRef.current
-    const group = groupRef.current
     const canvas = canvasRef.current
-    if (!stage || !group || !canvas) return
+    const fallback = fallbackRef.current
+    if (!stage || !canvas) return
 
     const lut = buildLut()
     const lutScale = (LUT_SIZE - 1) / V_MAX
-    const clamp01 = (n) => Math.min(1, Math.max(0, n))
-    const touch = !!window.matchMedia?.("(pointer: coarse)").matches
     let disposed = false
     let lastLight = null
     let viewH = 0
@@ -845,10 +803,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const notify = toneRef.current
       if (typeof notify !== "function") return
       const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const headerV = headerCenter / viewH
-      const vv = headerV + shift
+      const vv = headerCenter / viewH + shift
       const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
-      const lum = (0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]) / 255
+      const lum = 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
       const light = lum > HEADER_TONE_THRESHOLD
       if (light !== lastLight) {
         lastLight = light
@@ -857,16 +814,19 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const computeParams = (sv) => {
-      const shift = BASE_SHIFT + SPEED * sv
-      const bottomDepth = BEND * Math.sin(Math.PI * clamp01(sv / 0.75))
-      const topDepth = TOP_BEND * Math.sin(Math.PI * clamp01((sv + 0.35) / 1.1))
-      return { shift, bottomDepth, topDepth }
+      // Full arc on landscape screens, flatter on narrow ones so it never looks steep.
+      const fit = Math.min(1, Math.max(0.45, window.innerWidth / viewH / 1.6))
+      return {
+        shift: BASE_SHIFT + SPEED * sv,
+        bottomDepth: BEND * fit,
+        topDepth: TOP_BEND * fit,
+      }
     }
 
     const createGlLayer = () => {
       let gl = null
       try {
-        gl = canvas.getContext("webgl", {
+        gl = canvas.getContext("webgl2", {
           alpha: false,
           antialias: false,
           depth: false,
@@ -888,7 +848,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         }
         return sh
       }
-
       const vs = compile(gl.VERTEX_SHADER, VERT_SHADER)
       const fs = compile(gl.FRAGMENT_SHADER, FRAG_SHADER)
       const prog = vs && fs ? gl.createProgram() : null
@@ -897,8 +856,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       gl.attachShader(prog, fs)
       gl.linkProgram(prog)
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-
       gl.useProgram(prog)
+
       const buf = gl.createBuffer()
       gl.bindBuffer(gl.ARRAY_BUFFER, buf)
       gl.bufferData(
@@ -910,22 +869,27 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       gl.enableVertexAttribArray(aPos)
       gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
 
+      const rgba = new Float32Array(LUT_SIZE * 4)
+      for (let i = 0; i < LUT_SIZE; i++) {
+        rgba[i * 4] = lut[i * 3]
+        rgba[i * 4 + 1] = lut[i * 3 + 1]
+        rgba[i * 4 + 2] = lut[i * 3 + 2]
+        rgba[i * 4 + 3] = 1
+      }
       const lutTex = gl.createTexture()
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, lutTex)
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, LUT_SIZE, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, lut)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, rgba)
 
       const uRes = gl.getUniformLocation(prog, "uRes")
+      const uShift = gl.getUniformLocation(prog, "uShift")
       const uTopDepth = gl.getUniformLocation(prog, "uTopDepth")
       const uBottomDepth = gl.getUniformLocation(prog, "uBottomDepth")
       gl.uniform1i(gl.getUniformLocation(prog, "uLut"), 0)
-      gl.uniform1f(gl.getUniformLocation(prog, "uTop"), SR_TOP)
-      gl.uniform1f(gl.getUniformLocation(prog, "uSpan"), SR_SPAN)
 
       const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS)
       const limit = Math.min(dims[0], dims[1], 4096)
@@ -933,18 +897,17 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       let lastW = 0
       let lastH = 0
 
+      // 1 canvas pixel == 1 physical pixel, so the dither grain is never resampled/blurred.
       const resize = (force) => {
         const vw = window.innerWidth || 1280
         if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
         lastW = vw
         lastH = viewH
-        const mobileScale = vw < 768 ? 0.65 : 1
-        const dpr = Math.min(window.devicePixelRatio || 1, touch ? TOUCH_MAX_DPR : 2) * mobileScale
-        const w = vw * dpr
-        const h = viewH * SR_SPAN * dpr
-        const k = Math.min(1, limit / Math.max(w, h))
-        W = Math.max(2, Math.round(w * k))
-        const H = Math.max(2, Math.round(h * k))
+        let dpr = window.devicePixelRatio || 1
+        dpr = Math.min(dpr, Math.sqrt(MAX_PIXELS / (vw * viewH)))
+        const k = Math.min(1, limit / (Math.max(vw, viewH) * dpr))
+        W = Math.max(2, Math.round(vw * dpr * k))
+        const H = Math.max(2, Math.round(viewH * dpr * k))
         canvas.width = W
         canvas.height = H
         gl.viewport(0, 0, W, H)
@@ -960,9 +923,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.addEventListener("webglcontextrestored", onRestored)
 
       return {
-        fast: true,
         resize,
-        paint(topDepth, bottomDepth) {
+        paint(shift, topDepth, bottomDepth) {
+          gl.uniform1f(uShift, shift)
           gl.uniform1f(uTopDepth, topDepth)
           gl.uniform1f(uBottomDepth, bottomDepth)
           gl.drawArrays(gl.TRIANGLES, 0, 6)
@@ -979,158 +942,44 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const create2dLayer = () => {
-      let ctx = null
-      try {
-        ctx = canvas.getContext("2d", { alpha: false })
-      } catch {
-        ctx = null
-      }
-      if (!ctx) return null
-
-      const noise = new Float32Array(4096)
-      for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 2.4
-
-      let img = null
-      let arc = null
-      let W = 0
-      let H = 0
-      let lastW = 0
-      let lastH = 0
-
-      const resize = (force) => {
-        const vw = window.innerWidth || 1280
-        if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
-        lastW = vw
-        lastH = viewH
-        const res = vw < 768 ? 0.35 : vw > 1200 ? 0.25 : RES
-        W = Math.max(2, Math.round(vw * res))
-        H = Math.max(2, Math.round(viewH * SR_SPAN * res))
-        canvas.width = W
-        canvas.height = H
-        try {
-          img = ctx.createImageData(W, H)
-          for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255
-        } catch {
-          img = null
-        }
-        arc = new Float32Array(W)
-        for (let x = 0; x < W; x++) {
-          const dx = x / (W - 1) - 0.5
-          arc[x] = 1 - 4 * dx * dx
-        }
-        return true
-      }
-
+    // No WebGL2: plain CSS gradient (no bend), still scrolls identically.
+    const createFallbackLayer = () => {
+      if (!fallback) return null
+      canvas.style.display = "none"
+      fallback.style.display = "block"
       return {
-        resize,
-        paint(topDepth, bottomDepth) {
-          if (!img || !arc) return
-          const data = img.data
-          let i = 0
-          for (let y = 0; y < H; y++) {
-            const vb = SR_TOP + (y / H) * SR_SPAN
-            const w = clamp01((1.0 - vb) / 0.6)
-            const mix = w * w * (3 - 2 * w)
-            const depth = topDepth * mix + bottomDepth * (1 - mix)
-            for (let x = 0; x < W; x++) {
-              const vv = vb - depth * arc[x]
-              const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
-              const j = k * 3
-              const nv = vv / V_MAX
-              const ef =
-                nv <= 0.02 || nv >= 0.975
-                  ? 0
-                  : nv < 0.06
-                    ? (nv - 0.02) / 0.04
-                    : nv > 0.93
-                      ? (0.975 - nv) / 0.045
-                      : 1
-              const n = noise[i & 4095] * ef
-              const o = i * 4
-              data[o] = lut[j] + n
-              data[o + 1] = lut[j + 1] + n
-              data[o + 2] = lut[j + 2] + n
-              i++
-            }
-          }
-          ctx.putImageData(img, 0, 0)
+        resize: () => false,
+        paint(shift) {
+          fallback.style.transform = `translate3d(0, ${(-shift * viewH).toFixed(2)}px, 0)`
         },
         destroy() {},
       }
     }
 
-    const layer = createGlLayer() || create2dLayer()
+    const layer = createGlLayer() || createFallbackLayer()
     if (!layer) return
-
-    let drawnTop = NaN
-    let drawnBottom = NaN
-    let lastPaint = 0
-    let pending = null
-    let timer = 0
-
-    const paintNow = (topDepth, bottomDepth) => {
-      pending = null
-      drawnTop = topDepth
-      drawnBottom = bottomDepth
-      lastPaint = performance.now()
-      layer.paint(topDepth, bottomDepth)
-    }
-    const flush = () => {
-      timer = 0
-      if (pending) paintNow(pending[0], pending[1])
-    }
-    const requestPaint = (topDepth, bottomDepth) => {
-      if (Math.abs(topDepth - drawnTop) < 0.0008 && Math.abs(bottomDepth - drawnBottom) < 0.0008) {
-        pending = null
-        return
-      }
-      const minInterval = layer.fast ? 0 : window.innerWidth < 768 ? 50 : BEND_REDRAW_MS
-      const wait = minInterval - (performance.now() - lastPaint)
-      if (wait <= 0) {
-        paintNow(topDepth, bottomDepth)
-        return
-      }
-      pending = [topDepth, bottomDepth]
-      if (!timer) timer = setTimeout(flush, wait)
-    }
-
-    const isNative = () => group.getAttribute("data-native") === "true"
 
     const render = (sv) => {
       const { shift, bottomDepth, topDepth } = computeParams(sv)
-      if (!isNative()) {
-        group.style.transform = `translate3d(0, ${((SR_TOP - shift) * viewH).toFixed(2)}px, 0)`
-      }
-      requestPaint(topDepth, bottomDepth)
+      layer.paint(shift, topDepth, bottomDepth)
       syncHeaderTone(shift)
     }
-
-    const follower = createFollower(render, travel.get())
 
     layer.resize(true)
     render(travel.get())
 
-    const unsubscribe = travel.on("change", (v) => {
-      if (isNative()) render(v)
-      else follower.set(v)
-    })
+    const unsubscribe = travel.on("change", render)
 
     const onResize = () => {
       measureView()
-      if (layer.resize(false)) {
-        drawnTop = NaN
-        lastPaint = 0
-      }
-      follower.jump(travel.get())
+      layer.resize(false)
+      render(travel.get())
     }
     window.addEventListener("resize", onResize)
 
     return () => {
       disposed = true
       unsubscribe()
-      follower.stop()
-      clearTimeout(timer)
       window.removeEventListener("resize", onResize)
       layer.destroy()
     }
@@ -1138,18 +987,53 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
   return (
     <div className="relative w-full">
-      <style>{SUNRISE_CSS}</style>
       <div
         ref={stageRef}
+        aria-hidden="true"
         className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
       >
-        <div ref={groupRef} className="sunrise-group" aria-hidden="true">
-          <div className="sunrise-dark" />
-          <canvas ref={canvasRef} className="sunrise-canvas" />
-          <div className="sunrise-light" />
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+        <div
+          ref={fallbackRef}
+          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform" }}
+        >
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "100lvh", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10 -mt-[100lvh]">{children}</div>
+    </div>
+  )
+}
+
+const FILL_FROM_OPACITY = 0.18
+
+const FillWord = ({ word, progress, range }) => {
+  const opacity = useTransform(progress, range, [FILL_FROM_OPACITY, 1])
+  return <motion.span style={{ opacity }}>{word}</motion.span>
+}
+
+// Words turn from light grey to black as you scroll, as one sequence across all paragraphs.
+function ScrollWords({ blocks }) {
+  const ref = useRef(null)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.5"] })
+  const words = blocks.map((b) => b.text.split(" "))
+  const total = words.reduce((sum, w) => sum + w.length, 0)
+  let index = 0
+
+  return (
+    <div ref={ref}>
+      {blocks.map((block, b) => (
+        <p key={b} className={block.className}>
+          {words[b].map((word, w) => {
+            const i = index++
+            return (
+              <React.Fragment key={w}>
+                <FillWord word={word} progress={scrollYProgress} range={[i / total, (i + 1) / total]} />{" "}
+              </React.Fragment>
+            )
+          })}
+        </p>
+      ))}
     </div>
   )
 }
@@ -1943,14 +1827,20 @@ export default function Home() {
         [data-emphasis="true"] .ticker-caption { opacity: calc(0.3 + 0.7 * var(--act, 1)); }
       `}</style>
 
+      <style>{`
+        #about, #about * { --text-light-primary: #111; }
+        #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
+      `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
-        <ServicesWall services={SERVICES_DATA} />
+        <div className="pt-[200px]">
+          <ServicesWall services={SERVICES_DATA} />
+        </div>
 
-        <div ref={transitionRef} aria-hidden="true" className="relative w-full h-[30vh] pointer-events-none" />
+        <div ref={transitionRef} aria-hidden="true" className="relative w-full h-[55lvh] pointer-events-none" />
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[48px] lg:pt-[144px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-transparent"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111]"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
@@ -1979,19 +1869,19 @@ export default function Home() {
 
             <div className="flex-1 flex flex-col w-full min-w-0">
               <div className="flex flex-col">
-                <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] text-[var(--text-light-primary)]">
-                  ABOUT ME
+                <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">
+                  About me
                 </p>
 
-                <ScrollFillGroup
+                <ScrollWords
                   blocks={[
                     {
                       text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee, technology, consumer products, and social impact.",
-                      className: "H3 about-text rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-[32px] md:mb-[48px] lg:mb-[64px] uppercase",
+                      className: "H3 about-text rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-[32px] md:mb-[48px] lg:mb-[64px] !uppercase",
                     },
                     {
                       text: "Great brands win on distinction, not volume. I turn complex ideas into identities that define their category.",
-                      className: "H3 about-text rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-0 uppercase",
+                      className: "H3 about-text rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-0 !uppercase",
                     },
                   ]}
                 />
@@ -2012,9 +1902,9 @@ export default function Home() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.8, ease: SMOOTH_SLIDE_EASE }}
-                  className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] nav-title mb-[68px] text-[var(--text-light-primary)]"
+                  className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] nav-title mb-[68px] !normal-case text-[#111]"
                 >
-                  EXPERTISE
+                  Expertise
                 </motion.p>
 
                 {vp.isDesktop && (
@@ -2096,7 +1986,7 @@ export default function Home() {
                               active={pageReady && expertiseSeen.has(index)}
                               delay={0.05}
                               stagger={0.04}
-                              className="H2 expertise-title rwd-balance m-0 tracking-[-0.02em] uppercase !text-[28px] lg:!text-[30px] xl:!text-[44px] !text-black"
+                              className="H2 expertise-title rwd-balance m-0 tracking-[-0.02em] !normal-case !text-[28px] lg:!text-[30px] xl:!text-[44px] !text-black"
                             >
                               {item.title}
                             </MaskRevealText>
