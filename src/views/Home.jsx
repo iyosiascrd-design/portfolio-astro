@@ -632,6 +632,13 @@ const MAX_PIXELS = 6e6
 // sticky layer can't keep up with Safari's momentum scrolling and flashes on fast scrolls,
 // while a CSS transform stays in step. Set to false to go back to the WebGL gradient.
 const CSS_GRADIENT_ON_IOS = true
+// A ViewTimeline measures its range against the live scrollport, and on iOS that height changes
+// every time Safari's toolbar expands or collapses, which happens in the middle of a scroll
+// gesture. The gradient then sits off by the toolbar delta (up to ~160px) until scrolling stops
+// and the timeline is rebuilt, which shows up as a seam / flash. A ScrollTimeline with absolute
+// pixel offsets doesn't depend on the viewport height at all, so it stays in step. Leave this
+// false unless a ViewTimeline is known to stay stable with the toolbar changing.
+const USE_VIEW_TIMELINE = false
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
@@ -1124,7 +1131,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       // when the timeline's scrollport can't be made to match viewH; the scroll-timeline path
       // below is then used as before.
       const makeViewTimeline = (el) => {
-        if (typeof ViewTimeline === "undefined") return null
+        if (!USE_VIEW_TIMELINE || typeof ViewTimeline === "undefined") return null
         try {
           const subjH = el.getBoundingClientRect().height
           // The cover range spans (scrollport height + subject height) of scrolling.
@@ -1163,8 +1170,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           const rs = Math.max(0, startY)
           svStart = Math.min(1, Math.max(0, (rs - startY) / span))
           makeTimeline = () => new ScrollTimeline({ source: root, axis: "block" })
-          rangeStart = CSS.px(rs)
-          rangeEnd = CSS.px(startY + span)
+          // Strings, not CSS.px(): some engines ignore a CSSNumericValue range on a ScrollTimeline
+          // and silently stretch it over the whole page; "123px" is honoured everywhere.
+          rangeStart = `${rs}px`
+          rangeEnd = `${startY + span}px`
         }
         try {
           const next = fallback.animate(
@@ -1269,7 +1278,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           const redrawn = bmp.update(false)
           // With a view timeline the anchor's position is tracked by the browser, so only a change of
           // viewport size (e.g. the toolbar collapsing) needs a rebuild.
-          const portMoved = Math.abs(document.documentElement.clientHeight - builtPort) > 1
+          // A scroll timeline uses absolute offsets, so a viewport-height change needs no rebuild.
+          const portMoved = builtView && Math.abs(document.documentElement.clientHeight - builtPort) > 1
           const anchorMoved = !builtView && Math.abs(top - builtAnchor) > 1
           if (redrawn || anchorMoved || portMoved || Math.abs(viewH - builtH) > 1) build()
         }
