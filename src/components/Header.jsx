@@ -6,47 +6,23 @@ import gsap from "gsap"
 import MaskRevealText from "./MaskRevealText"
 import { usePageTransition, announcePageLanded } from "./PageTransitionOverlay"
 
-/* ------------------------------------------------------------------
-   Layout (matches the 1512px reference)
-   - 12-column grid, 20px side padding, 20px gutters
-   - Fixed 80px bar height, content vertically centred
-   - Full desktop header from 1024px and up (lg:): logo left, then
-     WORK / SERVICE / ABOUT ME / GET IN TOUCH as plain text links,
-     spread evenly from column 7 to the right edge
-   - Below 1024px: plain MENU text (no hover animation). Pressing it
-     makes the black menu expand out of the word itself (and shrink back on close)
-   - No blur. The header uses mix-blend-mode: difference, so the white
-     logo + nav + label invert against whatever is behind them (black on
-     light areas, white on dark areas) at every screen size.
-
-   Logo file (in /public):
-     /iyosias-logo-white.svg  -> the only logo needed (the blend inverts it)
-------------------------------------------------------------------- */
-
 const LOGO_WHITE = "/iyosias-logo-white.svg"
 
 const NAV = [
-    // `desktop` is the label in the 1024px+ bar; `label` is used in the menu panel
     { label: "Work", desktop: "Work", target: "#work" },
     { label: "Services", desktop: "Service", target: "#services" },
     { label: "About Me", desktop: "About Me", target: "#about" },
 ]
 
-// The Work link opens the dedicated /work page; the other links scroll to a homepage section.
 const WORK_ROUTE = "/work"
 const hrefFor = (target) => (target === "#work" ? WORK_ROUTE : target)
 
-// sessionStorage key used to remember which homepage section to scroll to after a page change.
-// Must be a NAMED EXPORT: SiteLayout.jsx imports it.
 export const PENDING_SCROLL_KEY = "pendingScroll"
 
-// Extra scroll offset in px when landing on a section. Negative = land higher up
-// (shows more above the section's top edge). Tweak this if the title still sits too high or low.
 const SCROLL_OFFSET = 0
 
 const GET_IN_TOUCH = { label: "Get In Touch", href: "mailto:info@iyosiasdesign.com" }
 
-// Menu panel footer socials
 const SOCIALS_LEFT = [
     { label: "LinkedIn", href: "https://www.linkedin.com/in/iyosias-tekezeshoa-3524031ba/" },
     { label: "Twitter(X)", href: "https://x.com/IyosiasTeke" },
@@ -55,27 +31,12 @@ const SOCIALS_LEFT = [
 
 const BDO_FONT = "![font-family:'BDO_Grotesk','BDO_Grotesk_Variable','BDO Grotesk',system-ui,sans-serif]"
 
-// Desktop nav link text
 const NAV_TEXT = `Nav ${BDO_FONT} !text-[16px] !leading-none uppercase`
 
-// Menu/Close button text
 const MENU_BTN_TEXT = `${BDO_FONT} !font-semibold !text-[16px] !leading-none uppercase`
 
-// Menu + Close buttons.
 const MENU_BTN = "inline-flex shrink-0 items-center whitespace-nowrap cursor-pointer"
-// Menu / Close buttons: no stroke, identical 77 x 26 box so one can morph into the other
 const MENU_BOX = "w-[77px] h-[26px] justify-center"
-
-/* ------------------------------------------------------------------
-   Roll: GSAP version of the RollingLink hover animation.
-   Visible text rolls up and out while a duplicate rolls up from below.
-   Hover is read from the closest <a> / <button>, so the whole pill or
-   link is the hover target. Put the font classes on <Roll className>
-   so both copies match. Pass `text` when children is not a plain string.
-
-   Pass hover={false} to render plain static text (no duplicate copy,
-   no listeners). Used for the Menu and Close buttons.
-------------------------------------------------------------------- */
 
 const ROLL = { duration: 0.6, ease: "power3.inOut", padY: 0.12, offset: 128 }
 
@@ -124,7 +85,6 @@ function Roll({ children, text, className = "", hover = true }) {
         }
     }, [hover])
 
-    // Static version: plain text, no rolling copy
     if (!hover) {
         return <span className={`inline-block whitespace-nowrap ${className}`}>{children}</span>
     }
@@ -154,13 +114,6 @@ function Roll({ children, text, className = "", hover = true }) {
         </span>
     )
 }
-
-/* ------------------------------------------------------------------
-   RollText: the same per-letter rolling link text used on the Home ticker titles.
-   Each letter rolls up and out while its twin rolls in from below, 18ms apart.
-   Hover is read from the closest <a> / <button> (mouse + keyboard focus), so the
-   whole link is the hover target. Put the font classes on className.
-------------------------------------------------------------------- */
 
 function RollText({ text, className = "" }) {
     const wrapRef = useRef(null)
@@ -216,15 +169,6 @@ function RollText({ text, className = "" }) {
     )
 }
 
-/* ------------------------------------------------------------------
-   FitWidth: scales its text so it spans the full width of its box.
-   Measures the text at 100px, then sets the font size that makes it
-   exactly as wide as the box. Re-fits when the box resizes (the menu
-   panel is hidden until opened, so the first real size arrives via
-   the ResizeObserver) and once the fonts have loaded.
-   Children must inherit their font size (use !text-[1em]).
-------------------------------------------------------------------- */
-
 function FitWidth({ children, className = "" }) {
     const boxRef = useRef(null)
     const textRef = useRef(null)
@@ -236,7 +180,7 @@ function FitWidth({ children, className = "" }) {
 
         const fit = () => {
             const boxW = box.clientWidth
-            if (!boxW) return // hidden (menu closed)
+            if (!boxW) return
             text.style.fontSize = "100px"
             const textW = text.getBoundingClientRect().width
             if (!textW) return
@@ -259,8 +203,6 @@ function FitWidth({ children, className = "" }) {
     )
 }
 
-/* ------------------------------------------------------------------ */
-
 export default function Header({ opacity = 1, scrollToTarget }) {
     const navigate = useNavigate()
     const location = useLocation()
@@ -277,7 +219,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
     const closeLblMenuRef = useRef(null)
     const closeLblCloseRef = useRef(null)
     const closePillRef = useRef(null)
-    // true while we programmatically land on a section (the scroll-linked header must ignore it)
     const landingRef = useRef(false)
 
     useEffect(() => {
@@ -287,15 +228,10 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         const mq = window.matchMedia("(max-width: 767px)")
         const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         const HIDE_GAIN = 2
-        // Must outlast a stalled frame or two: this page runs WebGL, a ticker and springs, so Safari
-        // can hold scroll events back for >90ms mid-gesture. Settling then makes the header blink.
         const SETTLE_DELAY = 180
         const SETTLE_DURATION = 0.28
-        const JITTER = 1.5 // px; smaller reversals (momentum rounding) don't change direction
+        const JITTER = 1.5
         const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
-        // force3D: true keeps the header on its own compositor layer. GSAP's default ("auto")
-        // swaps translate3d for a 2D transform when a tween ends, and iOS re-creates the layer
-        // (and re-evaluates mix-blend-mode) for a frame when that happens.
         const FORCE3D = { force3D: true }
 
         let H = el.offsetHeight
@@ -305,14 +241,11 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         let settleTimer = 0
         let touching = false
 
-        // Position the header from the scroll event itself; going through requestAnimationFrame
-        // lands it a frame behind Safari's compositor-driven scroll.
         const paint = () => {
             gsap.set(el, { y: offset, ...FORCE3D })
         }
 
         const settle = () => {
-            // Never settle with a finger on the screen: the user is still mid-gesture.
             if (touching) {
                 clearTimeout(settleTimer)
                 settleTimer = setTimeout(settle, SETTLE_DELAY)
@@ -336,8 +269,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
 
         const onScroll = () => {
-            // Clamp to the real scroll range so rubber-banding past the top or bottom isn't read
-            // as a scroll back up (which pops the header in).
             const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
             const y = clamp(window.scrollY, 0, maxY)
             if (landingRef.current) {
@@ -367,7 +298,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         const onTouchStart = () => {
             touching = true
         }
-        // A lift with no momentum fires no further scroll event, so settle from here too.
         const onTouchEnd = () => {
             touching = false
             scheduleSettle()
@@ -737,7 +667,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             <header
                 ref={headerRef}
                 style={{ opacity }}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none mix-blend-difference will-change-transform ${BDO_FONT}`}
+                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none lg:mix-blend-difference will-change-transform ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">
@@ -774,7 +704,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                             onClick={() => setMenuOpen(true)}
                             aria-expanded={menuOpen}
                             aria-controls="mobile-menu"
-                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass}`}
+                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full bg-black/60 backdrop-blur-sm`}
                         >
                             <Roll hover={false} className={MENU_BTN_TEXT}>Menu</Roll>
                         </button>

@@ -279,10 +279,6 @@ const EXPERTISE_CURSOR = {
 const EXPERTISE_SHIFT = 0
 const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
 const SITE_SECONDARY_GREY = "#8a8a8a"
-// Expertise list type ramp: #1d1d1f title and copy, #6e6e73 tools.
-// How far the non-active rows fall back, and how little the images turn when they arrive.
-// Non-active rows get one solid grey (set in CSS below), so title, copy and tools match exactly
-// on any background. Opacity stays at 1.
 const EXP_DIM_TITLE = 1
 const EXP_DIM_COPY = 1
 const EXP_DIM_TOOLS = 1
@@ -381,7 +377,6 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
     </motion.div>
   )
 }
-
 
 const RollingText = ({ text, active }) => (
   <span aria-label={text} className="relative inline-flex overflow-hidden align-top whitespace-pre">
@@ -610,8 +605,6 @@ const TickerSlide = memo(
 
 const BASE_SHIFT = -1.0
 const SPEED = 2.65
-// Arc depth as a fraction of screen height. Change BEND only (up to about 0.16).
-// TOP_BEND must equal BEND, otherwise the colour bands get squeezed and distorted.
 const BEND = 0.16
 const TOP_BEND = BEND
 const STOPS = [
@@ -622,33 +615,18 @@ const STOPS = [
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
-// Switch the backing in one compositor step. A fractional opacity blends white with the
-// dark stage and creates the visible grey band during the scroll handoff.
 const BACKING_SWITCH_AT = 0.60
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
-// iPhone/iPad draw the gradient with plain CSS (no bend, no dither): a WebGL canvas inside a
-// sticky layer can't keep up with Safari's momentum scrolling and flashes on fast scrolls,
-// while a CSS transform stays in step. Set to false to go back to the WebGL gradient.
 const CSS_GRADIENT_ON_IOS = true
-// A ViewTimeline measures its range against the live scrollport, and on iOS that height changes
-// every time Safari's toolbar expands or collapses, which happens in the middle of a scroll
-// gesture. The gradient then sits off by the toolbar delta (up to ~160px) until scrolling stops
-// and the timeline is rebuilt, which shows up as a seam / flash. A ScrollTimeline with absolute
-// pixel offsets doesn't depend on the viewport height at all, so it stays in step. Leave this
-// false unless a ViewTimeline is known to stay stable with the toolbar changing.
 const USE_VIEW_TIMELINE = false
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
+const PHONE_MAX_PIXELS = 2.2e6
 
-// Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
-// quantisation before dithering - that quantisation is what creates visible bands.
 function buildLut() {
-  // Blend in OKLab (perceptual) along a monotone cubic, so there are no kinks at the stops
-  // and no overshoot past black or white.
   const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
   const labs = STOPS.map(([, R8, G8, B8]) => {
@@ -755,9 +733,6 @@ void main() {
   float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
   vec3 col = texture(uLut, vec2((vv * 2047.0 + 0.5) / 2048.0, 0.5)).rgb;
 
-  // Independent triangular-PDF dither per channel (+-1 LSB), at physical pixel resolution.
-  // Independent channels matter: R, G and B step at different positions in the dark ramp, so a
-  // shared luminance-only noise leaves visible hue-shifted bands.
   vec2 p = gl_FragCoord.xy;
   vec3 n = vec3(
     hash12(p) + hash12(p + vec2(19.7, 43.1)),
@@ -776,10 +751,6 @@ const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
 ).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
-  // iOS Safari shows page content below 100lvh, behind its floating toolbar. Let the sticky
-  // stage bleed past it so the dark base never peeks out there. Gradient maths ignores the bleed.
-  // Applied after mount: the server (and the first client render) use bleed = 0, so hydration
-  // matches; an iPhone then switches to 160 before the first paint.
   const [mounted, setMounted] = useState(false)
   useLayoutEffect(() => { setMounted(true) }, [])
   const isIos = mounted && IS_IOS
@@ -793,8 +764,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const [epoch, setEpoch] = useState(0)
   const { scrollY } = useScroll()
   const travel = useMotionValue(0)
-  // The backing is controlled by exactly one scroll driver: ScrollTimeline when available,
-  // otherwise the same render pass that updates the fallback/WebGL gradient.
 
   useEffect(() => {
     if (!mounted) return
@@ -817,9 +786,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       update(window.scrollY)
     }
 
-    // Layout changes (images, fonts, the document growing) arrive in bursts, so re-measure once
-    // the burst settles. On iOS, resize events that only change height are the toolbar
-    // collapsing/expanding; they don't move the anchor, so they are ignored.
     let timer = 0
     let lastW = window.innerWidth
     const scheduleRemeasure = () => {
@@ -882,7 +848,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const computeParams = (sv) => {
-      // Full arc on landscape screens, flatter on narrow ones so it never looks steep.
       const fit = Math.min(1, Math.max(0.45, window.innerWidth / viewH / 1.6))
       return {
         shift: BASE_SHIFT + SPEED * sv,
@@ -899,8 +864,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           antialias: false,
           depth: false,
           stencil: false,
-          // Safari clears the canvas after each composite; if a scroll frame is composited
-          // before the next draw, the gradient flashes. Keeping the buffer avoids that.
           preserveDrawingBuffer: true,
         })
       } catch {
@@ -967,7 +930,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       let lastW = 0
       let lastH = 0
 
-      // 1 canvas pixel == 1 physical pixel, so the dither grain is never resampled/blurred.
       const resize = (force) => {
         const vw = window.innerWidth || 1280
         if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
@@ -1012,9 +974,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    // The arc (BEND) is constant while scrolling (TOP_BEND === BEND), so the whole bent gradient
-    // is one static image that only needs to slide. Bake it once into a 2D canvas using the same
-    // maths as the WebGL shader (same LUT, same arc, same dither) and move it with a transform.
     const BITMAP_MAX_PIXELS = 2.4e6
     const mountBentBitmap = () => {
       if (!fallback) return null
@@ -1041,7 +1000,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
         const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
         const depth = BEND * fit
-        const rows = V_MAX + depth // gradient rows, in screen heights
+        const rows = V_MAX + depth
         const hCss = Math.ceil(rows * viewH)
         const dpr = window.devicePixelRatio || 1
         const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
@@ -1105,9 +1064,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    // Scroll-linked on the compositor (Safari 26+, Chrome 115+). The gradient's transform is
-    // bound to the scroll offset by the browser itself, so it can never lag behind or jump
-    // during momentum scrolling, which a JS-written transform cannot guarantee on iOS.
     const createScrollLayer = () => {
       if (!fallback || !anchorRef?.current) return null
       if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
@@ -1125,22 +1081,14 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       let builtView = false
       let builtPort = 0
 
-      // Preferred: bind the gradient to the anchor element itself with a view timeline. The
-      // browser keeps it in step with layout changes (a list expanding or collapsing moves the
-      // anchor), so nothing is rebuilt when the page reflows. Returns null when unsupported, or
-      // when the timeline's scrollport can't be made to match viewH; the scroll-timeline path
-      // below is then used as before.
       const makeViewTimeline = (el) => {
         if (!USE_VIEW_TIMELINE || typeof ViewTimeline === "undefined") return null
         try {
           const subjH = el.getBoundingClientRect().height
-          // The cover range spans (scrollport height + subject height) of scrolling.
           const coverLen = (t) => t.endOffset.value - t.startOffset.value
           const probe = new ViewTimeline({ subject: el, axis: "block" })
           const port = coverLen(probe) - subjH
           if (!(port > 0)) return null
-          // Stretch or shrink the scrollport's bottom edge so it equals viewH (100lvh), which is
-          // the height the gradient maths assume.
           const delta = viewH - port
           const timeline =
             Math.abs(delta) < 0.5
@@ -1161,7 +1109,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         let rangeEnd
         let makeTimeline
         if (viewTl) {
-          // progress 0 = anchor top at the bottom of viewH, progress 1 = span (1.5 * viewH) later
           makeTimeline = () => viewTl
           rangeStart = { rangeName: "cover", offset: CSS.px(0) }
           rangeEnd = { rangeName: "cover", offset: CSS.px(span) }
@@ -1170,8 +1117,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           const rs = Math.max(0, startY)
           svStart = Math.min(1, Math.max(0, (rs - startY) / span))
           makeTimeline = () => new ScrollTimeline({ source: root, axis: "block" })
-          // Strings, not CSS.px(): some engines ignore a CSSNumericValue range on a ScrollTimeline
-          // and silently stretch it over the whole page; "123px" is honoured everywhere.
           rangeStart = `${rs}px`
           rangeEnd = `${startY + span}px`
         }
@@ -1183,9 +1128,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
             ],
             { timeline: makeTimeline(), rangeStart, rangeEnd, fill: "both", easing: "linear" }
           )
-          // The white backing is switched on by the same compositor-driven timeline, so it can
-          // never lag behind the gradient layer during fast momentum scrolling (a JS-driven
-          // opacity does, and that lag is what showed the dark base for a frame).
           let nextBack = null
           if (backing) {
             try {
@@ -1202,10 +1144,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               nextBack = null
             }
           }
-          // Cancelling the old animations before the new ones are ready drops the layer back to
-          // its base styles for a frame (gradient top = black, backing opacity 0). Keep them
-          // running underneath (the newer animation wins) and retire them once the new ones are
-          // live.
           const prevAnim = anim
           const prevBack = backAnim
           anim = next
@@ -1223,13 +1161,15 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         builtH = viewH
         builtView = !!viewTl
         builtPort = document.documentElement.clientHeight
-        window.__sunriseTimeline = builtView ? "view" : "scroll" // debug: read in Web Inspector
+        window.__sunriseTimeline = builtView ? "view" : "scroll"
         return true
       }
 
       const build = () => {
         const el = anchorRef.current
-        if (!el || !viewH) return false
+        if (!el) return false
+        measureView()
+        if (!viewH) return false
         const viewTl = makeViewTimeline(el)
         if (viewTl && applyAnimations(el, viewTl)) return true
         return applyAnimations(el, null)
@@ -1245,10 +1185,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.style.display = "none"
       fallback.style.display = "block"
 
-      // Safari can report document/viewport resize observations while momentum scrolling.
-      // Rebuilding a ScrollTimeline during that motion cancels and replaces its compositor
-      // animation mid-scroll, which can flash the gradient for a frame. Wait until scrollY has
-      // been still for two frames before measuring and rebuilding the timeline.
       let rebuildRaf = 0
       const scheduleStableRebuild = () => {
         if (rebuildRaf) return
@@ -1256,10 +1192,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         let stillFrames = 0
         const check = () => {
           const currentY = window.scrollY
-          // Only scrolling is waited out. Layout-only changes (a list expanding or collapsing)
-          // rebuild promptly, so the gradient follows the anchor continuously instead of
-          // snapping to its new position once the animation ends. The old animation stays live
-          // until the new one is ready, so these frequent rebuilds don't flash.
           if (Math.abs(currentY - previousY) > 0.5) {
             previousY = currentY
             stillFrames = 0
@@ -1276,12 +1208,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           if (!el) return
           const top = el.getBoundingClientRect().top + window.scrollY
           const redrawn = bmp.update(false)
-          // With a view timeline the anchor's position is tracked by the browser, so only a change of
-          // viewport size (e.g. the toolbar collapsing) needs a rebuild.
-          // A scroll timeline uses absolute offsets, so a viewport-height change needs no rebuild.
           const portMoved = builtView && Math.abs(document.documentElement.clientHeight - builtPort) > 1
           const anchorMoved = !builtView && Math.abs(top - builtAnchor) > 1
-          if (redrawn || anchorMoved || portMoved || Math.abs(viewH - builtH) > 1) build()
+          const heightChanged = Math.abs(viewH - builtH) > 1
+          if (redrawn || anchorMoved || portMoved || heightChanged) {
+            build()
+          }
         }
         rebuildRaf = requestAnimationFrame(check)
       }
@@ -1296,7 +1228,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           scheduleStableRebuild()
           return false
         },
-        paint() {}, // the browser moves the layer; JS only keeps the header tone in step
+        paint() {},
         destroy() {
           ro.disconnect()
           if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
@@ -1307,7 +1239,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    // No WebGL2: plain CSS gradient (no bend), still scrolls identically.
     const createFallbackLayer = () => {
       if (!fallback) return null
       canvas.style.display = "none"
@@ -1318,8 +1249,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         resize: () => (bmp ? bmp.update(false) : false),
         sync: true,
         paint(shift) {
-          // Snap to whole device pixels: fractional translates make Safari re-rasterise the
-          // big gradient layer while scrolling, which shows up as shimmer/flicker.
           const dpr = window.devicePixelRatio || 1
           const y = Math.round(-shift * viewH * dpr) / dpr
           fallback.style.transform = `translate3d(0, ${y}px, 0)`
@@ -1340,8 +1269,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const render = (sv) => {
       const { shift, bottomDepth, topDepth } = computeParams(sv)
       layer.paint(shift, topDepth, bottomDepth)
-      // Do not let Framer Motion and WAAPI write the same opacity property. The compositor
-      // timeline owns it when present; otherwise update it alongside the gradient frame.
       if (backing && !layer.controlsBacking) {
         backing.style.opacity = sv >= BACKING_SWITCH_AT ? "1" : "0"
       }
@@ -1351,8 +1278,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     layer.resize(true)
     render(travel.get())
 
-    // One draw per frame, in the same frame as the scroll that caused it. Drawing straight
-    // from every scroll event queues extra GL work on phones and the gradient stutters.
     let raf = 0
     const schedule = () => {
       if (raf) return
@@ -1361,8 +1286,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         if (!disposed) render(travel.get())
       })
     }
-    // The CSS layer is just one transform write, so do it immediately: going through rAF
-    // makes it land a frame behind Safari's compositor-driven scroll, which reads as flicker.
     const unsubscribe = travel.on("change", () => {
       if (layer.sync) {
         if (!disposed) render(travel.get())
@@ -1404,7 +1327,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           ref={fallbackRef}
           style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "220lvh", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
@@ -1412,10 +1335,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   )
 }
 
-// The portrait starts fully clipped, so watching the clipped element itself is fragile: if the
-// browser treats a fully clipped box as "not intersecting", the reveal never fires and the
-// photo stays invisible. Watch the plain, unclipped wrapper instead, and load the image eagerly
-// (lazy-loading can skip an image inside a fully clipped parent).
 function AboutPortrait() {
   const ref = useRef(null)
   const inView = useInView(ref, { once: true, amount: 0.3 })
@@ -1449,7 +1368,6 @@ const FillWord = ({ word, progress, range }) => {
   return <motion.span style={{ opacity }}>{word}</motion.span>
 }
 
-// Words turn from light grey to black as you scroll, as one sequence across all paragraphs.
 function ScrollWords({ blocks }) {
   const ref = useRef(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.5"] })
