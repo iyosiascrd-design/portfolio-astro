@@ -897,7 +897,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         ref={canvasRef}
         aria-hidden="true"
         className="absolute left-0 z-0 pointer-events-none"
-        style={{ display: "block", width: "100%", top: 0 }}
+        style={{ display: "block", position: "absolute", width: "100%", top: 0, transform: "none", willChange: "auto" }}
       />
       <div
         ref={whiteRef}
@@ -1490,8 +1490,9 @@ export default function Home() {
   }, [vp.isDesktop])
 
   useEffect(() => {
-    // Avoid scroll-linked GSAP opacity/transform updates on Safari/WebKit.
-    if (vp.isDesktop || safariWebKit) return
+    // Mobile/tablet artwork is rendered statically in each row for reliable visibility.
+    // Keep scroll-linked GSAP image updates desktop-only.
+    if (!vp.isDesktop) return
 
     hoverRef.current = null
     expertiseCursorRef.current?.setHovered(null)
@@ -1995,9 +1996,9 @@ export default function Home() {
                                   alt=""
                                   aria-hidden="true"
                                   draggable={false}
-                                  loading="lazy"
+                                  loading="eager"
                                   decoding="async"
-                                  style={{ width: size.w, height: size.h, opacity: 0, marginRight: -nudge.x, marginBottom: nudge.y }}
+                                  style={{ width: size.w, height: size.h, opacity: 1, visibility: "visible", marginRight: -nudge.x, marginBottom: nudge.y }}
                                   className="shrink-0 object-contain pointer-events-none select-none"
                                 />
                               </div>
