@@ -872,7 +872,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const vv = headerCenter / viewH + shift
       const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
       const lum = 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
-      const light = lum > HEADER_TONE_THRESHOLD
+      const light =
+        lastLight === null
+          ? lum > HEADER_TONE_THRESHOLD
+          : lastLight
+            ? lum > HEADER_TONE_THRESHOLD - 0.06
+            : lum > HEADER_TONE_THRESHOLD + 0.06
       if (light !== lastLight) {
         lastLight = light
         notify(light)
@@ -1498,11 +1503,11 @@ function AboutPortrait() {
           src="/portrait.webp"
           alt="Iyosias Portrait"
           loading="eager"
-          decoding="async"
+          decoding="sync"
           initial={false}
           animate={{ scale: inView ? 1 : 1.25 }}
           transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
-          className="object-cover w-full h-full grayscale will-change-transform"
+          className="object-cover w-full h-full grayscale"
         />
       </motion.div>
     </div>
