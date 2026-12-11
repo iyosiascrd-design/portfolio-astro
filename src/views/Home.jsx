@@ -629,9 +629,6 @@ const STOPS = [
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
-// Switch the backing in one compositor step. A fractional opacity blends white with the
-// dark stage and creates the visible grey band during the scroll handoff.
-const BACKING_SWITCH_AT = 0.60
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
@@ -782,14 +779,13 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const fallbackRef = useRef(null)
-  const backingRef = useRef(null)
   const toneRef = useRef(onHeaderTone)
   toneRef.current = onHeaderTone
   const [epoch, setEpoch] = useState(0)
   const { scrollY } = useScroll()
   const travel = useMotionValue(0)
-  // The backing is controlled by exactly one scroll driver: ScrollTimeline when available,
-  // otherwise the same render pass that updates the fallback/WebGL gradient.
+  // One visual layer owns the complete sunrise ramp. There is no separate white backing
+  // layer to blend against the gradient during momentum scrolling.
 
   useEffect(() => {
     let anchorTop = 0
@@ -829,7 +825,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const stage = stageRef.current
     const canvas = canvasRef.current
     const fallback = fallbackRef.current
-    const backing = backingRef.current
     if (!stage || !canvas) return
 
     const lut = buildLut()
@@ -1092,8 +1087,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       const root = document.scrollingElement || document.documentElement
       let anim = null
-      let backAnim = null
-      if (backing) backing.style.opacity = "0"
       let builtAnchor = NaN
       let builtH = 0
 
@@ -1121,44 +1114,15 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               easing: "linear",
             }
           )
-          // The white backing is switched on by the same compositor-driven timeline, so it can
-          // never lag behind the gradient layer during fast momentum scrolling (a JS-driven
-          // opacity does, and that lag is what showed the dark base for a frame).
-          let nextBack = null
-          if (backing) {
-            try {
-              const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
-              nextBack = backing.animate(
-                [
-                  { opacity: 0, offset: 0 },
-                  { opacity: 1, offset: off(BACKING_SWITCH_AT) },
-                  { opacity: 1, offset: 1 },
-                ],
-                {
-                  timeline: new ScrollTimeline({ source: root, axis: "block" }),
-                  easing: "steps(1, end)",
-                  rangeStart: CSS.px(rangeStart),
-                  rangeEnd: CSS.px(startY + span),
-                  fill: "both",
-                  easing: "linear",
-                }
-              )
-            } catch {
-              nextBack = null
-            }
-          }
           // Keep the old animations running until the new ones have a start time. Cancelling
           // them first leaves a frame where the layer has no animation at all (or a pending one
           // sitting at its first keyframe), and that frame is the flash.
           const prevAnim = anim
-          const prevBack = backAnim
           anim = next
-          backAnim = nextBack
           const dropPrev = () => {
             if (prevAnim) prevAnim.cancel()
-            if (prevBack) prevBack.cancel()
           }
-          Promise.all([next.ready, nextBack ? nextBack.ready : null]).then(dropPrev, dropPrev)
+          next.ready.then(dropPrev, dropPrev)
         } catch {
           return false
         }
@@ -1220,7 +1184,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       return {
         sync: true,
-        get controlsBacking() { return !!backAnim },
         resize: () => {
           scheduleStableRebuild()
           return false
@@ -1230,7 +1193,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           ro.disconnect()
           if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
           if (anim) anim.cancel()
-          if (backAnim) backAnim.cancel()
           bmp.destroy()
         },
       }
@@ -1269,11 +1231,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const render = (sv) => {
       const { shift, bottomDepth, topDepth } = computeParams(sv)
       layer.paint(shift, topDepth, bottomDepth)
-      // Do not let Framer Motion and WAAPI write the same opacity property. The compositor
-      // timeline owns it when present; otherwise update it alongside the gradient frame.
-      if (backing && !layer.controlsBacking) {
-        backing.style.opacity = sv >= BACKING_SWITCH_AT ? "1" : "0"
-      }
       syncHeaderTone(shift)
     }
 
@@ -1327,7 +1284,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           isolation: "isolate",
         }}
       >
-        <div ref={backingRef} aria-hidden="true" className="absolute inset-0 bg-white" style={{ opacity: 0 }} />
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
           ref={fallbackRef}
