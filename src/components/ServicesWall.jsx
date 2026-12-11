@@ -10,6 +10,7 @@ const REV_SECONDS = 90 // seconds per full turn
 const TILT_DEG = -16 // axis tilt, so it reads as a globe rather than a carousel
 const PERSPECTIVE = 2.6 // camera distance in sphere radii (lower = stronger depth)
 const BACK_OPACITY = 0.5 // opacity of cards on the far side
+const PHONE_BACK_OPACITY = 0.8 // phones: the cluster is small, so far cards stay more solid
 const BACK_DESATURATE = 0.45 // how much colour is lost at the very back (cards stay sharp)
 
 // Sphere shape: points are spread evenly (Fibonacci lattice), then nudged a touch
@@ -23,6 +24,7 @@ const CURSOR_TILT = 4 // deg, subtle lean toward the cursor
 const RESUME_RATE = 0.8 // 1/s, how quickly auto-spin eases back after a release
 
 // Hover interaction
+const PHONE_CLUSTER_SCALE = 1.16 // phones only: scales the cluster radius and card size together
 const FLOAT_HEIGHT = 0.6 // featured card height as a share of the panel height
 const FLOAT_WIDTH = 0.58 // ...capped so its width never exceeds this share of the panel width
 const IDLE_TEXT = 1 // opacity of the right-hand caption/keywords when nothing is hovered (1 = fully visible)
@@ -363,13 +365,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     try {
       renderer = new THREE.WebGLRenderer({
         alpha: true,
-        antialias: window.innerWidth >= 1024,
+        antialias: true, // also on phones: without it card edges crawl and shimmer as the globe spins
         powerPreference: "high-performance",
       })
     } catch (e) {
       return // no WebGL: the section simply shows its text
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 1024 ? 1.5 : 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setClearColor(0x000000, 0)
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block"
     host.appendChild(renderer.domElement)
@@ -527,13 +529,14 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       const r = wall.getBoundingClientRect()
       const w = Math.max(1, r.width)
       const h = Math.max(1, r.height)
+      const k = w < 768 ? PHONE_CLUSTER_SCALE : 1 // phones: bigger cluster, cards and spacing scaled together
       const finalH = Math.min(h * FLOAT_HEIGHT, (w * FLOAT_WIDTH) / CARD_ASPECT)
       const finalW = finalH * CARD_ASPECT
       sizeRef.current = {
         w,
         h,
-        R: Math.min(w * 0.34, h * 0.34),
-        baseW: Math.min(w * 0.105, h * 0.115),
+        R: Math.min(w * 0.34, h * 0.34) * k,
+        baseW: Math.min(w * 0.105, h * 0.115) * k,
         finalW,
         finalH,
       }
@@ -684,7 +687,8 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           sp * sp * squash + cp * cp
         )
 
-        const base = BACK_OPACITY + (1 - BACK_OPACITY) * Math.pow(depth, 1.1)
+        const backOp = W < 768 ? PHONE_BACK_OPACITY : BACK_OPACITY
+        const base = backOp + (1 - backOp) * Math.pow(depth, 1.1)
         const others = base * (1 - DIM_OTHERS * lens)
         const opacity = others * (1 - w) + w
 
@@ -922,9 +926,11 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   }, [])
 
   // Phones/tablets: tapping a row toggles its card, and its text opens and stays open.
-  const onRowTap = (id, isActive) => {
-    setOpenId(id)
-    setTarget(isActive ? null : id)
+  // Phones: every row starts closed; tapping opens it, tapping it again closes it.
+  const onRowTap = (id) => {
+    const closing = openId === id
+    setOpenId(closing ? null : id)
+    setTarget(closing ? null : id)
   }
 
   // Desktop: hovering previews; clicking pins until a click outside the list.
@@ -1059,8 +1065,8 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       </div>
 
       {/* Left, bottom: service list. On phones there is no hover, so a tap selects a
-          row and its caption, text and keywords open right under it (the first
-          service starts open, so nothing is hidden). */}
+          row and its text and keywords open right under it. Every row starts closed,
+          and tapping an open row closes it again. */}
       <ul
         ref={listRef}
         className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 mt-10 max-md:mt-2 lg:mt-0 p-0 z-10 self-end"
@@ -1074,7 +1080,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           const tone = isActive ? "!text-[#f2f2f2]" : isDim ? "!text-[#575757]" : "!text-[#cfcfcf]"
           // Faint hairlines, identical in every state (idle, hover, dim) so they never distract
           const line = "border-white/[0.16]"
-          const open = !isDesktop && (openId ?? services[0]?.id) === service.id
+          const open = !isDesktop && openId === service.id
           return (
             <li
               key={service.id}
@@ -1082,12 +1088,12 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
               onPointerEnter={isDesktop ? (e) => onRowPointerEnter(e, service.id) : undefined}
               onFocus={isDesktop ? () => setTarget(service.id) : undefined}
               onBlur={isDesktop ? () => setTarget(pinnedRef.current) : undefined}
-              onClick={isDesktop ? () => onRowClick(service.id) : () => onRowTap(service.id, isActive)}
+              onClick={isDesktop ? () => onRowClick(service.id) : () => onRowTap(service.id)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== " ") return
                 e.preventDefault()
                 if (isDesktop) onRowClick(service.id)
-                else onRowTap(service.id, isActive)
+                else onRowTap(service.id)
               }}
               aria-expanded={!isDesktop ? open : undefined}
               className={`group border-b ${line} transition-colors duration-300 outline-none focus-visible:border-white cursor-pointer`}
@@ -1117,10 +1123,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 >
                   <div className="overflow-hidden">
                     <div className="pl-[28%] pb-6 pr-1">
-                      <p className="svc-keywords m-0 font-medium !text-[clamp(20px,5.2vw,24px)] !leading-[1.12] !tracking-[-0.015em] !text-white">
-                        {flat(service.captionTitle)}
-                      </p>
-                      <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
+                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
                         {service.captionText}
                       </p>
                       <p className="svc-keywords m-0 mt-4 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
