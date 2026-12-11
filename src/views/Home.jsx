@@ -165,25 +165,27 @@ const EXPERTISE_DATA = [
     description: "Complete positioning, visual systems,\nand brand guideline",
     tools: ["Adobe Illustrator", "Adobe Photoshop", "Adobe InDesign"],
     image: "/expertise-brand.webp",
-    tilt: -14,
+    tilt: -2,
     scale: 1,
     mobileBoost: 1.4,
     mobileOffset: { x: 12, y: 16 },
   },
   {
     title: "Web & UI Design",
+    titleClass: "max-md:!max-w-[4.4em]",
     description: "High-converting landing pages and responsive Framer sites",
     tools: ["Figma", "Framer", "Webflow"],
     image: "/expertise-web.webp",
-    tilt: 6,
+    tilt: 1.5,
     scale: 1.25,
   },
   {
     title: "Pitch & Presentation",
+    titleClass: "max-md:!max-w-[6.6em]",
     description: "Decks that win clients,\nfunding, and board approval",
     tools: ["Canva", "PowerPoint", "Keynote"],
     image: "/expertise-pitch.webp",
-    tilt: -10,
+    tilt: -1.5,
     scale: 1,
     desktopOffset: { x: 0, y: 40 },
     mobileOffset: { x: 0, y: 16 },
@@ -193,7 +195,7 @@ const EXPERTISE_DATA = [
     description: "High-impact 3D visuals,\nproduct renders, and video motion",
     tools: ["Blender", "After Effects", "DaVinci"],
     image: "/expertise-3d.webp",
-    tilt: 12,
+    tilt: 2,
     scale: 1,
   },
 ]
@@ -270,13 +272,23 @@ const EXPERTISE_CURSOR = {
   height: 240,
   offsetX: 0,
   offsetY: 0,
-  stiffness: 150,
-  damping: 28,
-  mass: 0.2,
+  stiffness: 120,
+  damping: 26,
+  mass: 0.3,
 }
-const EXPERTISE_SHIFT = 14
-const SITE_DIVIDER = "rgba(0, 0, 0, 0.1)"
-const SITE_SECONDARY_GREY = "#71717b"
+const EXPERTISE_SHIFT = 0
+const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
+const SITE_SECONDARY_GREY = "#8a8a8a"
+// Expertise list type ramp: #1d1d1f title and copy, #6e6e73 tools.
+// How far the non-active rows fall back, and how little the images turn when they arrive.
+// Non-active rows get one solid grey (set in CSS below), so title, copy and tools match exactly
+// on any background. Opacity stays at 1.
+const EXP_DIM_TITLE = 1
+const EXP_DIM_COPY = 1
+const EXP_DIM_TOOLS = 1
+const TILT_ENTER = -3
+const CLIP_HIDDEN = "inset(100% 0% 0% 0%)"
+const CLIP_SHOWN = "inset(0% 0% 0% 0%)"
 
 const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
   const c = EXPERTISE_CURSOR
@@ -311,9 +323,12 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
       if (!el) return
       const active = hoveredIndex === i
       gsap.to(el, {
+        ...(active
+          ? { clipPath: CLIP_SHOWN }
+          : { onComplete: () => gsap.set(el, { clipPath: CLIP_HIDDEN }) }),
         opacity: active ? 1 : 0,
         scale: active ? item.scale * 1.08 : item.scale * 0.82,
-        rotation: active ? item.tilt : item.tilt - 8,
+        rotation: active ? item.tilt : item.tilt + TILT_ENTER,
         duration: reduce ? 0 : active ? 0.65 : 0.45,
         ease: active ? "expo.out" : "power3.out",
         overwrite: "auto",
@@ -356,7 +371,8 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
               marginLeft: -w / 2 + (item.desktopOffset?.x || 0),
               marginTop: -h / 2 - (item.desktopOffset?.y || 0),
               opacity: 0,
-              transform: `scale(${item.scale * 0.82}) rotate(${item.tilt - 8}deg)`,
+              clipPath: CLIP_HIDDEN,
+              transform: `scale(${item.scale * 0.82}) rotate(${item.tilt + TILT_ENTER}deg)`,
             }}
             className="absolute object-contain select-none pointer-events-none will-change-[transform,opacity]"
           />
@@ -365,6 +381,7 @@ const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
     </motion.div>
   )
 }
+
 
 const RollingText = ({ text, active }) => (
   <span aria-label={text} className="relative inline-flex overflow-hidden align-top whitespace-pre">
@@ -1751,7 +1768,7 @@ export default function Home() {
       const rows = expertiseRefs.current
       if (!rows.some(Boolean)) return
 
-      const mid = window.scrollY + (window.innerHeight || 800) * 0.5
+      const mid = window.scrollY + (window.innerHeight || 800) * 0.7
       let idx = null
 
       rowOffsets.forEach((top, i) => {
@@ -1813,6 +1830,7 @@ export default function Home() {
     const toolsLists = EXPERTISE_DATA.map((_, i) => rows[i]?.querySelector("[data-exp-tools]") || null)
 
     const allTexts = texts.flat()
+    const dimOf = (el) => (el.dataset.expDim === "title" ? EXP_DIM_TITLE : EXP_DIM_COPY)
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     const origin = vp.isMobile ? "100% 100%" : "50% 50%"
 
@@ -1822,15 +1840,15 @@ export default function Home() {
       gsap.set(img, {
         opacity: 0,
         scale: d.scale * 0.8,
-        rotation: d.tilt - 8,
+        rotation: d.tilt + TILT_ENTER,
         y: 12,
         transformOrigin: origin,
         force3D: true,
       })
     })
-    if (allTexts.length) gsap.set(allTexts, { opacity: 0.42, force3D: true })
+    if (allTexts.length) gsap.set(allTexts, { opacity: (_, el) => dimOf(el), force3D: true })
     toolsLists.forEach((tools) => {
-      if (tools) gsap.set(tools, { opacity: 0.42, force3D: true })
+      if (tools) gsap.set(tools, { opacity: EXP_DIM_TOOLS, force3D: true })
     })
 
     let rowTops = []
@@ -1848,6 +1866,7 @@ export default function Home() {
       current = idx
       EXPERTISE_DATA.forEach((d, i) => {
         const active = i === idx
+        rows[i]?.setAttribute("data-focus", active ? "active" : "dim")
         const img = imgs[i]
         if (img) {
           gsap.to(
@@ -1865,7 +1884,7 @@ export default function Home() {
               : {
                   opacity: 0,
                   scale: d.scale * 0.8,
-                  rotation: d.tilt - 8,
+                  rotation: d.tilt + TILT_ENTER,
                   y: 12,
                   duration: reduce ? 0 : 0.4,
                   ease: "power2.out",
@@ -1875,7 +1894,7 @@ export default function Home() {
         }
         if (texts[i].length) {
           gsap.to(texts[i], {
-            opacity: active ? 1 : 0.42,
+            opacity: (_, el) => (active ? 1 : dimOf(el)),
             duration: reduce ? 0 : 0.35,
             ease: "power3.out",
             overwrite: "auto",
@@ -1883,7 +1902,7 @@ export default function Home() {
         }
         if (toolsLists[i]) {
           gsap.to(toolsLists[i], {
-            opacity: active ? 0.9 : 0.38,
+            opacity: active ? 1 : EXP_DIM_TOOLS,
             duration: reduce ? 0 : 0.35,
             ease: "power3.out",
             overwrite: "auto",
@@ -1894,7 +1913,7 @@ export default function Home() {
 
     const evaluate = () => {
       raf = 0
-      const triggerLine = window.scrollY + (window.innerHeight || 800) * 0.65
+      const triggerLine = window.scrollY + (window.innerHeight || 800) * 0.7
       let idx = null
       for (let i = 0; i < rowTops.length; i++) {
         if (rowTops[i] <= triggerLine) idx = i
@@ -1927,6 +1946,7 @@ export default function Home() {
       gsap.killTweensOf([...imgs.filter(Boolean), ...allTexts, ...toolsLists.filter(Boolean)])
       gsap.set(imgs.filter(Boolean), { clearProps: "transform,transformOrigin" })
       gsap.set([...allTexts, ...toolsLists.filter(Boolean)], { clearProps: "opacity,transform" })
+      rows.forEach((r) => r?.setAttribute("data-focus", "idle"))
     }
   }, [vp.isDesktop, vp.isMobile])
 
@@ -2086,6 +2106,7 @@ export default function Home() {
       <style>{`
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
+        #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
       `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
         <div className="pt-[44px] md:pt-[200px]">
@@ -2175,6 +2196,7 @@ export default function Home() {
                           expertiseRefs.current[index] = el
                         }}
                         variants={listRowVariants}
+                        data-focus={isActive ? "active" : isDimmed ? "dim" : "idle"}
                         onMouseMove={
                           vp.isDesktop
                             ? (e) => {
@@ -2204,39 +2226,41 @@ export default function Home() {
                           }}
                           transition={{
                             type: "spring",
-                            stiffness: 170,
-                            damping: 26,
-                            mass: 0.9,
+                            stiffness: 120,
+                            damping: 24,
+                            mass: 1,
                           }}
-                          className="grid grid-cols-1 gap-[72px] md:grid-cols-2 md:gap-[24px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_380px] pt-[24px] pb-[48px] md:pt-[28px] md:pb-[56px] lg:pt-[clamp(16px,2.5svh,28px)] lg:pb-[clamp(24px,5svh,56px)] will-change-transform relative items-start"
+                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] will-change-transform relative items-start"
                         >
-                          <motion.div
-                            data-exp-text
-                            animate={vp.isDesktop ? { opacity: isDimmed ? 0.42 : 1 } : undefined}
-                            transition={{ duration: 0.55, ease: SMOOTH_SLIDE_EASE }}
-                            className="will-change-[opacity]"
-                          >
-                            <MaskRevealText
-                              as="h3"
-                              mode="words"
-                              active={pageReady && expertiseSeen.has(index)}
-                              delay={0.05}
-                              stagger={0.04}
-                              className="H2 expertise-title rwd-balance m-0 tracking-[-0.02em] !normal-case !text-[28px] lg:!text-[30px] xl:!text-[44px] !text-black"
+                            <motion.div
+                              data-exp-text
+                              data-exp-dim="title"
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TITLE : 1 } : undefined}
+                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
+                              className="will-change-[opacity]"
                             >
-                              {item.title}
-                            </MaskRevealText>
-                          </motion.div>
+                              <MaskRevealText
+                                as="h3"
+                                mode="words"
+                                active={pageReady && expertiseSeen.has(index)}
+                                delay={0.05}
+                                stagger={0.04}
+                                className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
+                              >
+                                {item.title}
+                              </MaskRevealText>
+                            </motion.div>
 
                           <div
                             data-exp-copy
-                            className="flex flex-col justify-between h-full pr-[120px] md:pr-0"
+                            className="flex flex-col pr-[120px] md:pr-0 md:pt-[4px]"
                             style={vp.isDesktop ? { paddingRight: EXPERTISE_SHIFT } : undefined}
                           >
                             <motion.div
                               data-exp-text
-                              animate={vp.isDesktop ? { opacity: isDimmed ? 0.42 : 1 } : undefined}
-                              transition={{ duration: 0.55, ease: SMOOTH_SLIDE_EASE }}
+                              data-exp-dim="copy"
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_COPY : 1 } : undefined}
+                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               className="will-change-[opacity]"
                             >
                               <MaskRevealText
@@ -2245,7 +2269,7 @@ export default function Home() {
                                 active={pageReady && expertiseSeen.has(index)}
                                 delay={0.15}
                                 stagger={0.015}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[16px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-black"
+                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
                               >
                                 {glueLastWords(item.description)}
                               </MaskRevealText>
@@ -2253,10 +2277,10 @@ export default function Home() {
 
                             <motion.div
                               data-exp-tools
-                              animate={vp.isDesktop ? { opacity: isDimmed ? 0.38 : 0.9 } : undefined}
-                              transition={{ duration: 0.55, ease: SMOOTH_SLIDE_EASE }}
-                              style={{ color: SITE_SECONDARY_GREY }}
-                              className="mt-[24px] lg:mt-[12px] will-change-[opacity]"
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TOOLS : 1 } : undefined}
+                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
+                              style={{ color: "#6e6e73" }}
+                              className="mt-[10px] will-change-[opacity]"
                             >
                               <MaskRevealText
                                 as="p"
@@ -2264,7 +2288,7 @@ export default function Home() {
                                 active={pageReady && expertiseSeen.has(index)}
                                 delay={0.3}
                                 stagger={0.02}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[16px] ![font-family:var(--font-body)] m-0"
+                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
                               >
                                 {item.tools.join(", ")}
                               </MaskRevealText>
