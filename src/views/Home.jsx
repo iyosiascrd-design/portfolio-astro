@@ -616,6 +616,9 @@ const TickerSlide = memo(
 //     compositor thread, so it stays locked to the scroll position even if the
 //     main thread is busy. Elsewhere a passive scroll handler writes a single
 //     pixel-snapped translate3d.
+// On phones (< 768px) nothing scrolls the gradient at all: it is laid out once
+// as a static backdrop behind the services -> about hand-off and moves with the
+// page like any other element.
 // ---------------------------------------------------------------------------
 const BASE_SHIFT = -1.0 // gradient offset (in viewports) at progress 0
 const SPEED = 2.65 // viewports the gradient travels over the whole transition
@@ -633,6 +636,8 @@ const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const BITMAP_MAX_PIXELS = 2.4e6
 const NOISE_SIZE = 1 << 18
+const STATIC_BELOW = 768 // px, viewports narrower than this get the static gradient
+const WHITE_AT = 1.46 // gradient position (in viewports) where it becomes pure white
 const IOS_BLEED = 160 // px the stage extends below the viewport on iOS
 const SCROLL_TIMELINE_ON_IOS = false // flip on once verified on a real iPhone
 const IS_IOS =
@@ -757,10 +762,17 @@ const SUNRISE_CSS = `
 }
 .sunrise-canvas { display: block; width: 100%; }
 .sunrise-fill { position: absolute; left: 0; top: calc(100% - 2px); width: 100%; height: 150vh; background: #fff; }
+.sunrise-probe { position: absolute; left: 0; top: 0; width: 1px; height: 100vh; visibility: hidden; pointer-events: none; }
+.sunrise-root[data-mode="static"] .sunrise-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; height: auto; contain: none; }
+.sunrise-root[data-mode="static"] .sunrise-body { margin-top: 0; }
+.sunrise-root[data-mode="static"] .sunrise-plane { transform: none; will-change: auto; }
+.sunrise-root[data-mode="static"] .sunrise-fill { height: 1000vh; }
 @supports (height: 100lvh) {
   .sunrise-stage { height: calc(100lvh + var(--sr-bleed, 0px)); }
   .sunrise-body { margin-top: calc(-100lvh - var(--sr-bleed, 0px)); }
   .sunrise-fill { height: 150lvh; }
+  .sunrise-probe { height: 100lvh; }
+  .sunrise-root[data-mode="static"] .sunrise-fill { height: 1000lvh; }
 }
 @keyframes sunrise-rise {
   from { transform: translate3d(0, var(--sr-y0, 100vh), 0); }
@@ -782,6 +794,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const stageRef = useRef(null)
   const planeRef = useRef(null)
   const canvasRef = useRef(null)
+  const probeRef = useRef(null)
   const toneRef = useRef(onHeaderTone)
   toneRef.current = onHeaderTone
 
@@ -790,17 +803,16 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const stage = stageRef.current
     const plane = planeRef.current
     const canvas = canvasRef.current
-    if (!root || !stage || !plane || !canvas) return
+    const probe = probeRef.current
+    if (!root || !stage || !plane || !canvas || !probe) return
 
     const bleed = IS_IOS ? IOS_BLEED : 0
-    root.style.setProperty("--sr-bleed", `${bleed}px`)
 
     const useCssTimeline =
       typeof CSS !== "undefined" &&
       typeof CSS.supports === "function" &&
       CSS.supports("animation-timeline: scroll()") &&
       (!IS_IOS || SCROLL_TIMELINE_ON_IOS)
-    plane.dataset.timeline = useCssTimeline ? "css" : "js"
 
     const lut = getLut()
     const lutScale = (LUT_SIZE - 1) / V_MAX
@@ -818,6 +830,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     let vw = 0
     let anchorTop = 0
     let toneP = Infinity
+    let toneY = Infinity
+    let anchorH = 0
+    let rootTop = 0
+    let isStatic = false
     let lastLight = null
     let lastP = -1
     let lastSig = ""
@@ -825,11 +841,15 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     let timer = 0
 
     const measure = () => {
-      viewH = stage.clientHeight - bleed
+      viewH = probe.clientHeight
       if (viewH <= 0) viewH = window.innerHeight || 800
-      vw = stage.clientWidth || window.innerWidth || 390
+      vw = root.clientWidth || window.innerWidth || 390
+      isStatic = window.innerWidth < STATIC_BELOW
       const anchor = anchorRef?.current
-      anchorTop = anchor ? anchor.getBoundingClientRect().top + window.scrollY : 0
+      const box = anchor ? anchor.getBoundingClientRect() : null
+      anchorTop = box ? box.top + window.scrollY : 0
+      anchorH = box ? box.height : 0
+      rootTop = root.getBoundingClientRect().top + window.scrollY
     }
 
     const progressAt = (y) => clamp01((viewH - (anchorTop - y)) / (viewH * SCROLL_SPAN))
@@ -837,23 +857,30 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     // Scroll progress at which the header background turns light.
     const computeTone = () => {
+      const headerCenter = window.innerWidth < 768 ? 36 : 47
       if (toneStep >= LUT_SIZE) {
         toneP = Infinity
+        toneY = Infinity
         return
       }
       if (toneStep === 0) {
         toneP = -Infinity
+        toneY = -Infinity
         return
       }
-      const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const shift = toneStep / lutScale - headerCenter / viewH
-      toneP = (shift - BASE_SHIFT) / SPEED
+      const vStar = toneStep / lutScale
+      toneP = (vStar - headerCenter / viewH - BASE_SHIFT) / SPEED
+      // static layout: the scroll offset at which the header sits on the light part
+      toneY = staticTop() + vStar * viewH - headerCenter
     }
 
-    const syncTone = (p) => {
+    // Static layout: document-space top of the gradient, placed so it turns
+    // pure white exactly where the spacer ends and the about section starts.
+    const staticTop = () => anchorTop + anchorH - WHITE_AT * viewH
+
+    const syncLight = (light) => {
       const notify = toneRef.current
       if (typeof notify !== "function") return
-      const light = p >= toneP
       if (light !== lastLight) {
         lastLight = light
         notify(light)
@@ -936,22 +963,42 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const onScroll = () => {
+      if (isStatic) {
+        syncLight(window.scrollY >= toneY)
+        return
+      }
       const p = progressAt(window.scrollY)
       if (p === lastP) return
       lastP = p
-      syncTone(p)
+      syncLight(p >= toneP)
       if (!useCssTimeline) paintJs(p)
+    }
+
+    // Switches between the scroll-driven and the static layout.
+    const applyMode = () => {
+      root.dataset.mode = isStatic ? "static" : "dynamic"
+      root.style.setProperty("--sr-bleed", isStatic ? "0px" : `${bleed}px`)
+      if (isStatic) {
+        plane.dataset.timeline = "static"
+        plane.style.transform = ""
+        plane.style.top = `${Math.round(staticTop() - rootTop)}px`
+      } else {
+        plane.dataset.timeline = useCssTimeline ? "css" : "js"
+        plane.style.top = ""
+        if (useCssTimeline) plane.style.transform = ""
+      }
     }
 
     const rebuild = () => {
       if (disposed) return
       measure()
-      const sig = `${vw}|${viewH}|${Math.round(anchorTop)}|${window.devicePixelRatio || 1}`
+      const sig = `${vw}|${viewH}|${Math.round(anchorTop)}|${Math.round(anchorH)}|${Math.round(rootTop)}|${isStatic}|${window.devicePixelRatio || 1}`
       if (sig === lastSig) return
       lastSig = sig
+      applyMode()
       paintBitmap()
       computeTone()
-      if (useCssTimeline) setTimelineVars()
+      if (!isStatic && useCssTimeline) setTimelineVars()
       lastP = -1
       onScroll()
     }
@@ -981,12 +1028,14 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       window.removeEventListener("pageshow", schedule)
       ro.disconnect()
       plane.style.transform = ""
+      plane.style.top = ""
     }
   }, [anchorRef])
 
   return (
-    <div ref={rootRef} className="relative w-full">
+    <div ref={rootRef} className="sunrise-root relative w-full">
       <style>{SUNRISE_CSS}</style>
+      <div ref={probeRef} aria-hidden="true" className="sunrise-probe" />
       <div
         ref={stageRef}
         aria-hidden="true"
