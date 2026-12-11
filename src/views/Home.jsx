@@ -607,6 +607,7 @@ const SPEED = 2.65
 const BEND = 0.16
 const SCROLL_SPAN = 1.5
 const V_MAX = 1.6
+const V_MAX_MOBILE = 1.25
 const STOPS = [
   [0.0, 5, 5, 5], [0.56, 5, 5, 5], [0.64, 8, 6, 5], [0.72, 17, 8, 4], [0.81, 48, 17, 5],
   [0.86, 92, 29, 8], [0.91, 140, 42, 12], [0.97, 205, 82, 34],
@@ -739,18 +740,18 @@ const SUNRISE_CSS = `
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
 }
 .sunrise-canvas { display: block; width: 100%; }
-.sunrise-fill { position: absolute; left: 0; top: calc(100% - 2px); width: 100%; height: 150vh; background: #fff; }
+.sunrise-fill { position: absolute; left: 0; top: calc(100% - 1px); width: 100%; height: 150vh; background: #fff; }
 .sunrise-probe { position: absolute; left: 0; top: 0; width: 1px; height: 100vh; visibility: hidden; pointer-events: none; }
 .sunrise-root[data-mode="static"] .sunrise-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; height: auto; contain: none; }
 .sunrise-root[data-mode="static"] .sunrise-body { margin-top: 0; }
 .sunrise-root[data-mode="static"] .sunrise-plane { transform: none; will-change: auto; }
-.sunrise-root[data-mode="static"] .sunrise-fill { height: 1000vh; }
+.sunrise-root[data-mode="static"] .sunrise-fill { height: 120vh; }
 @supports (height: 100lvh) {
   .sunrise-stage { height: calc(100lvh + var(--sr-bleed, 0px)); }
   .sunrise-body { margin-top: calc(-100lvh - var(--sr-bleed, 0px)); }
   .sunrise-fill { height: 150lvh; }
   .sunrise-probe { height: 100lvh; }
-  .sunrise-root[data-mode="static"] .sunrise-fill { height: 1000vh; }
+  .sunrise-root[data-mode="static"] .sunrise-fill { height: 120lvh; }
 }
 @keyframes sunrise-rise {
   from { transform: translate3d(0, var(--sr-y0, 100vh), 0); }
@@ -863,15 +864,18 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     const paintBitmap = () => {
       const dpr = window.devicePixelRatio || 1
-      const key = `${vw}|${viewH}|${dpr}`
+      const key = `${vw}|${viewH}|${dpr}|${isStatic}`
       if (key === paintedKey) return
       const ctx = canvas.getContext("2d")
       if (!ctx) return
       paintedKey = key
 
-      const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
+      const vSpan = isStatic ? V_MAX_MOBILE : V_MAX
+      const fit = isStatic
+        ? Math.min(1, Math.max(0.65, vw / viewH / 0.85))
+        : Math.min(1, Math.max(0.45, vw / viewH / 1.6))
       const depth = BEND * fit
-      const hCss = Math.ceil((V_MAX + depth) * viewH)
+      const hCss = Math.ceil((vSpan + depth) * viewH)
       const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
       const W = Math.max(2, Math.round(vw * sc))
       const H = Math.max(2, Math.round(hCss * sc))
@@ -897,7 +901,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         seed ^= seed << 5
         const base = (seed >>> 0) & mask
         for (let x = 0; x < W; x++, o += 4) {
-          let vv = (u - arc[x]) / V_MAX
+          let vv = (u - arc[x]) / vSpan
           vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
           const ki = (vv * lutMax + 0.5) | 0
           const k = ki * 3
@@ -1874,8 +1878,6 @@ export default function Home() {
       <style>{`
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
-        /* Solid #ffffff on #about ensures no dark background shows around the
-           bottom safe-area/bar on iOS Safari while keeping the upper sunrise seam clean. */
         #about { background: #ffffff; }
         #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
       `}</style>
@@ -2108,3 +2110,4 @@ export default function Home() {
       </SunriseTransition>
     </div>
   )
+}
