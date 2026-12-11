@@ -621,8 +621,6 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
-const BASE_SHIFT = -1.0
-const SPEED = 2.65
 // Arc depth as a fraction of screen height. Change BEND only (up to about 0.16).
 // TOP_BEND must equal BEND, otherwise the colour bands get squeezed and distorted.
 const BEND = 0.16
@@ -637,8 +635,6 @@ const STOPS = [
 const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
-// Extra pure-white rows baked below the ramp, in viewport heights.
-const WHITE_TAIL = 1.2
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
 // quantisation before dithering - that quantisation is what creates visible bands.
@@ -717,37 +713,37 @@ function buildLut() {
   return src
 }
 
-function SunriseTransition({ children, anchorRef, onHeaderTone }) {
-  // Keep the sticky surface underneath Safari's expanding/collapsing browser chrome.
-  const IS_IOS_DEVICE =
-    typeof navigator !== "undefined" &&
-    (/iP(hone|ad|od)/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-  const bleed = IS_IOS_DEVICE ? 160 : 0
+// The sunrise is a static layer that scrolls natively with the page. Nothing is moved from
+// JavaScript while scrolling, so Safari's compositor-thread scrolling cannot drift against it.
+// (The old version pinned it in a sticky stage and updated a transform on every scroll event,
+// which always lands a frame late in Safari and shows up as heavy jitter.)
+const CANVAS_TOP_V = 0.5 // ramp value at the canvas' first row (still pure #050505)
+const WHITE_AT_V = 1.4 // ramp value that sits at the top of the About section
 
-  const stageRef = useRef(null)
-  const trackRef = useRef(null)
+function SunriseTransition({ children, anchorRef, onHeaderTone }) {
+  const wrapRef = useRef(null)
   const canvasRef = useRef(null)
+  const whiteRef = useRef(null)
   const toneCallbackRef = useRef(onHeaderTone)
   toneCallbackRef.current = onHeaderTone
 
   useEffect(() => {
-    const stage = stageRef.current
-    const track = trackRef.current
+    const wrap = wrapRef.current
     const canvas = canvasRef.current
+    const white = whiteRef.current
     const anchor = anchorRef?.current
     const ctx = canvas?.getContext("2d", { alpha: false })
-    if (!stage || !track || !canvas || !ctx || !anchor) return
+    if (!wrap || !canvas || !white || !ctx || !anchor) return
 
     const lut = buildLut()
     const lutMax = LUT_SIZE - 1
     const BITMAP_MAX_PIXELS = 2.4e6
     let viewportHeight = 0
-    let anchorTop = 0
+    let canvasTopDoc = 0
     let arcDepth = 0
     let lastBitmapKey = ""
-    let rafId = 0
     let resizeRaf = 0
+    let scrollRaf = 0
     let lastTone = null
     let disposed = false
 
@@ -756,20 +752,18 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       return t * t * (3 - 2 * t)
     }
 
-    // This is the same parabolic arc used by the original fragment shader:
-    // arc = 1 - 4 * (x - .5)^2. It is baked once, never recalculated on scroll.
-    const paintBentBitmap = () => {
+    const paintBitmap = () => {
       const vw = Math.max(1, window.innerWidth || 390)
-      viewportHeight = Math.max(1, stage.clientHeight - bleed || window.innerHeight || 800)
+      // Use the large viewport height so the layer does not resize with Safari's toolbar.
+      const probe = wrap.querySelector("[data-lvh-probe]")
+      viewportHeight = Math.max(1, (probe && probe.offsetHeight) || window.innerHeight || 800)
       const fit = Math.min(1, Math.max(0.45, vw / viewportHeight / 1.6))
       arcDepth = BEND * fit
 
-      // The canvas carries its own pure-white tail (value clamps to 1 past the ramp), so there is
-      // no separate white element and no seam where one layer ends and another begins.
-      const cssHeight = Math.ceil((V_MAX + arcDepth) * viewportHeight)
+      const cssHeight = Math.ceil((V_MAX + arcDepth - CANVAS_TOP_V) * viewportHeight)
       const dpr = window.devicePixelRatio || 1
       const bitmapKey = `${vw}:${viewportHeight}:${dpr}`
-      if (bitmapKey === lastBitmapKey) return
+      if (bitmapKey === lastBitmapKey) return cssHeight
       lastBitmapKey = bitmapKey
       const scale = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * cssHeight)))
       const width = Math.max(2, Math.round(vw * scale))
@@ -777,11 +771,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       canvas.width = width
       canvas.height = height
-      canvas.style.width = "100%"
       canvas.style.height = `${cssHeight}px`
-      // Track is taller than the canvas; its plain white background is the tail. Canvas rows
-      // end in exact #fff, so the join is seamless and Safari keeps a smaller bitmap layer.
-      track.style.height = `${cssHeight + Math.ceil(WHITE_TAIL * viewportHeight)}px`
 
       const image = ctx.createImageData(width, height)
       const pixels = image.data
@@ -791,7 +781,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         arcByColumn[x] = arcDepth * (1 - 4 * dx * dx)
       }
 
-      // Stable deterministic triangular dither avoids visible banding without animation noise.
+      // Deterministic triangular dither avoids banding without animated noise.
       let seed = 0x9e3779b9 | 0
       const random = () => {
         seed ^= seed << 13
@@ -803,7 +793,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const uScale = cssHeight / viewportHeight / height
       let offset = 0
       for (let y = 0; y < height; y++) {
-        const u = (y + 0.5) * uScale
+        const u = CANVAS_TOP_V + (y + 0.5) * uScale
         for (let x = 0; x < width; x++, offset += 4) {
           let value = (u - arcByColumn[x]) / V_MAX
           value = Math.max(0, Math.min(1, value))
@@ -824,18 +814,28 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         }
       }
       ctx.putImageData(image, 0, 0)
+      return cssHeight
     }
 
-    const measure = () => {
-      viewportHeight = Math.max(1, stage.clientHeight - bleed || window.innerHeight || 800)
-      anchorTop = anchor.getBoundingClientRect().top + window.scrollY
+    // Layout only: runs on resize / content changes, never per scroll frame.
+    const layout = () => {
+      const cssHeight = paintBitmap()
+      const wrapTop = wrap.getBoundingClientRect().top + window.scrollY
+      const aboutTop = anchor.getBoundingClientRect().bottom + window.scrollY - wrapTop
+      const top = Math.round(aboutTop - (WHITE_AT_V - CANVAS_TOP_V) * viewportHeight)
+      canvasTopDoc = wrapTop + top
+      canvas.style.top = `${top}px`
+      white.style.top = `${top + cssHeight - 1}px`
+      syncHeaderTone()
     }
 
-    const syncHeaderTone = (shift) => {
+    const syncHeaderTone = () => {
       const notify = toneCallbackRef.current
       if (typeof notify !== "function" || !viewportHeight) return
       const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const normalized = Math.max(0, Math.min(V_MAX, headerCenter / viewportHeight + shift))
+      const docY = (window.scrollY || 0) + headerCenter
+      const v = CANVAS_TOP_V + (docY - canvasTopDoc) / viewportHeight - arcDepth * 0.5
+      const normalized = Math.max(0, Math.min(V_MAX, v))
       const index = Math.min(lutMax, Math.max(0, Math.round((normalized / V_MAX) * lutMax))) * 3
       const luminance =
         0.2126 * lut[index] + 0.7152 * lut[index + 1] + 0.0722 * lut[index + 2]
@@ -851,59 +851,36 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const render = () => {
-      rafId = 0
-      if (disposed || !viewportHeight) return
-      const scrollY = window.scrollY || window.pageYOffset || 0
-      const progress = Math.max(0, Math.min(1,
-        (viewportHeight - (anchorTop - scrollY)) / (viewportHeight * 1.5)
-      ))
-      const shift = BASE_SHIFT + SPEED * progress
-      // Only a compositor transform changes while scrolling. Canvas pixels stay untouched.
-      track.style.transform = `translate3d(0, ${(-shift * viewportHeight).toFixed(2)}px, 0)`
-      syncHeaderTone(shift)
-    }
-
-    const scheduleRender = () => {
-      if (rafId || disposed) return
-      rafId = requestAnimationFrame(render)
+    const onScroll = () => {
+      if (scrollRaf || disposed) return
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0
+        syncHeaderTone()
+      })
     }
 
     const remeasure = () => {
       if (resizeRaf || disposed) return
       resizeRaf = requestAnimationFrame(() => {
         resizeRaf = 0
-        measure()
-        paintBentBitmap()
-        render()
+        layout()
       })
     }
 
-    measure()
-    paintBentBitmap()
-    render()
+    layout()
 
-    const onScroll = () => {
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
-      render()
-    }
     window.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("resize", remeasure, { passive: true })
     window.addEventListener("orientationchange", remeasure, { passive: true })
     window.addEventListener("load", remeasure, { once: true })
 
-    // Observe genuine layout changes (e.g. an accordion expanding), not scroll frames.
     const observer = new ResizeObserver(remeasure)
-    observer.observe(document.documentElement)
-    observer.observe(stage)
+    observer.observe(wrap)
     if (anchor.parentElement) observer.observe(anchor.parentElement)
 
     return () => {
       disposed = true
-      if (rafId) cancelAnimationFrame(rafId)
+      if (scrollRaf) cancelAnimationFrame(scrollRaf)
       if (resizeRaf) cancelAnimationFrame(resizeRaf)
       observer.disconnect()
       window.removeEventListener("scroll", onScroll)
@@ -911,32 +888,24 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       window.removeEventListener("orientationchange", remeasure)
       window.removeEventListener("load", remeasure)
     }
-  }, [anchorRef, bleed])
+  }, [anchorRef])
 
   return (
-    <div className="relative w-full">
-      <div
-        ref={stageRef}
+    <div ref={wrapRef} className="relative w-full" style={{ background: "#050505", overflow: "clip" }}>
+      <div data-lvh-probe aria-hidden="true" className="absolute left-0 top-0 w-0 pointer-events-none" style={{ height: "100lvh" }} />
+      <canvas
+        ref={canvasRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none"
-        style={{ height: `calc(100lvh + ${bleed}px)`, background: "#050505", isolation: "isolate" }}
-      >
-        <div
-          ref={trackRef}
-          style={{
-            position: "absolute", left: 0, top: 0, width: "100%",
-            willChange: "transform", transform: "translate3d(0, 0, 0)",
-            backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden",
-            contain: "layout paint style",
-            background: "#fff",
-          }}
-        >
-          <canvas ref={canvasRef} style={{ display: "block" }} />
-        </div>
-      </div>
-      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>
-        {children}
-      </div>
+        className="absolute left-0 z-0 pointer-events-none"
+        style={{ display: "block", width: "100%", top: 0 }}
+      />
+      <div
+        ref={whiteRef}
+        aria-hidden="true"
+        className="absolute left-0 z-0 w-full pointer-events-none"
+        style={{ bottom: 0, background: "#fff" }}
+      />
+      <div className="relative z-10">{children}</div>
     </div>
   )
 }
