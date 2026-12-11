@@ -607,9 +607,10 @@ const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
-// Flip to true to draw the gradient with plain CSS on iPhone/iPad (no bend, no dither) if the
-// WebGL gradient still flashes in Safari. CSS transforms stay in step with scrolling there.
-const CSS_GRADIENT_ON_IOS = false
+// iPhone/iPad draw the gradient with plain CSS (no bend, no dither): a WebGL canvas inside a
+// sticky layer can't keep up with Safari's momentum scrolling and flashes on fast scrolls,
+// while a CSS transform stays in step. Set to false to go back to the WebGL gradient.
+const CSS_GRADIENT_ON_IOS = true
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
