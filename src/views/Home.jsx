@@ -771,7 +771,12 @@ const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   // iOS Safari shows page content below 100lvh, behind its floating toolbar. Let the sticky
   // stage bleed past it so the dark base never peeks out there. Gradient maths ignores the bleed.
-  const bleed = CSS_GRADIENT_ON_IOS && IS_IOS ? 160 : 0
+  // Applied after mount: the server (and the first client render) use bleed = 0, so hydration
+  // matches; an iPhone then switches to 160 before the first paint.
+  const [mounted, setMounted] = useState(false)
+  useLayoutEffect(() => { setMounted(true) }, [])
+  const isIos = mounted && IS_IOS
+  const bleed = CSS_GRADIENT_ON_IOS && isIos ? 160 : 0
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const fallbackRef = useRef(null)
@@ -785,6 +790,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   // otherwise the same render pass that updates the fallback/WebGL gradient.
 
   useEffect(() => {
+    if (!mounted) return
     let anchorTop = 0
     let vh = 0
 
@@ -804,21 +810,38 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       update(window.scrollY)
     }
 
+    // Layout changes (images, fonts, the document growing) arrive in bursts, so re-measure once
+    // the burst settles. On iOS, resize events that only change height are the toolbar
+    // collapsing/expanding; they don't move the anchor, so they are ignored.
+    let timer = 0
+    let lastW = window.innerWidth
+    const scheduleRemeasure = () => {
+      clearTimeout(timer)
+      timer = setTimeout(remeasure, 120)
+    }
+    const onResize = () => {
+      if (isIos && window.innerWidth === lastW) return
+      lastW = window.innerWidth
+      scheduleRemeasure()
+    }
+
     remeasure()
     const unsubscribe = scrollY.on("change", update)
-    const ro = new ResizeObserver(remeasure)
+    const ro = new ResizeObserver(scheduleRemeasure)
     ro.observe(document.documentElement)
-    window.addEventListener("resize", remeasure)
+    window.addEventListener("resize", onResize)
     window.addEventListener("load", remeasure)
     return () => {
+      clearTimeout(timer)
       unsubscribe()
       ro.disconnect()
-      window.removeEventListener("resize", remeasure)
+      window.removeEventListener("resize", onResize)
       window.removeEventListener("load", remeasure)
     }
-  }, [anchorRef, scrollY, travel])
+  }, [anchorRef, scrollY, travel, mounted, isIos, bleed])
 
   useEffect(() => {
+    if (!mounted) return
     const stage = stageRef.current
     const canvas = canvasRef.current
     const fallback = fallbackRef.current
@@ -1123,13 +1146,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
               nextBack = backing.animate(
                 [
-                  { opacity: 0, offset: 0 },
+                  { opacity: 0, offset: 0, easing: "steps(1, end)" },
                   { opacity: 1, offset: off(BACKING_SWITCH_AT) },
                   { opacity: 1, offset: 1 },
                 ],
                 {
                   timeline: new ScrollTimeline({ source: root, axis: "block" }),
-                  easing: "steps(1, end)",
                   rangeStart: CSS.px(rangeStart),
                   rangeEnd: CSS.px(startY + span),
                   fill: "both",
@@ -1238,7 +1260,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const useCssGradient = CSS_GRADIENT_ON_IOS && IS_IOS
+    const useCssGradient = CSS_GRADIENT_ON_IOS && isIos
     const layer =
       (useCssGradient ? createScrollLayer() : null) ||
       (useCssGradient ? null : createGlLayer()) ||
@@ -1293,7 +1315,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       window.removeEventListener("resize", onResize)
       layer.destroy()
     }
-  }, [travel, epoch, anchorRef])
+  }, [travel, epoch, anchorRef, mounted, isIos, bleed])
 
   return (
     <div className="relative w-full">
@@ -2052,7 +2074,7 @@ export default function Home() {
         id="work"
         ref={workSectionRef}
         className={`relative flex flex-col w-full pt-[144px] bg-[var(--bg-dark)] ${
-          vp.isMobile ? "" : "justify-between min-h-[max(100svh,640px)]"
+          vp.isMobile ? "min-h-[100lvh]" : "justify-between min-h-[max(100svh,640px)]"
         }`}
       >
         <div className="flex flex-col flex-1 w-full px-[var(--page-pad)] max-md:pt-0 pt-[32px] lg:pt-[40px] pb-[24px] md:pb-[16px] m-0">
@@ -2189,7 +2211,7 @@ export default function Home() {
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] max-lg:bg-[linear-gradient(to_bottom,rgba(255,255,255,0),#fff_45lvh)]"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] bg-white"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">

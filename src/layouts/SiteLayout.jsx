@@ -339,6 +339,25 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
   )
 }
 
+// Keeps the footer's WebGL context (and its textures) out of memory until the page is within
+// about a screen and a half of the footer. iOS evicts big GPU layers under memory pressure.
+function LazyFooterGlass(props) {
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const spacer = document.getElementById("get-in-touch")
+    if (!spacer || !("IntersectionObserver" in window)) {
+      setNear(true)
+      return
+    }
+    const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      rootMargin: "150% 0px 150% 0px",
+    })
+    io.observe(spacer)
+    return () => io.disconnect()
+  }, [])
+  return near ? <RectangularFlutedGlassFooter {...props} /> : null
+}
+
 const FOOTER_EASE = cubicBezier(0.33, 1, 0.68, 1)
 const FOOTER_MOBILE = {
   listFontSize: 24,
@@ -555,7 +574,7 @@ function SiteLayoutInternal() {
             }}
           >
             <motion.div style={{ scale: glassScale }} className="absolute inset-0 z-0 will-change-transform">
-              <RectangularFlutedGlassFooter palette={footerTheme.palette} />
+              <LazyFooterGlass palette={footerTheme.palette} />
             </motion.div>
             <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={vp.isMobile} />
 

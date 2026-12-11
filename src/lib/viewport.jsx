@@ -1,4 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from "react"
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect } from "react"
+
+// useLayoutEffect warns on the server, so fall back to useEffect there. On the client the
+// viewport correction then lands before the first paint instead of after it.
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect
 
 // Breakpoints: mobile < 768 · tablet 768–1023 · desktop >= 1024
 export const getViewport = () => {
@@ -25,7 +29,7 @@ export function useViewport() {
     // actual viewport immediately after hydration.
     const [vp, setVp] = useState(DEFAULT_VIEWPORT)
 
-    useEffect(() => {
+    useIsoLayoutEffect(() => {
         const onResize = () => {
             const next = getViewport()
             setVp((prev) =>
