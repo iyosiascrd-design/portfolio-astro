@@ -1404,7 +1404,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         aria-hidden="true"
         className="sticky top-0 z-0 w-full overflow-clip pointer-events-none bg-[var(--bg-dark)]"
         style={{
-          height: `calc(100lvh + ${bleed}px)`,
+          height: `calc(100svh + ${bleed}px)`,
           isolation: "isolate",
         }}
       >
@@ -1414,10 +1414,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           ref={fallbackRef}
           style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "400lvh", background: "#fff" }} />
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "400svh", background: "#fff" }} />
         </div>
       </div>
-      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
+      <div className="relative z-10" style={{ marginTop: `calc(-100svh - ${bleed}px)` }}>{children}</div>
     </div>
   )
 }
