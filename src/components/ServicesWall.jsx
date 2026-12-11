@@ -25,7 +25,6 @@ const RESUME_RATE = 0.8 // 1/s, how quickly auto-spin eases back after a release
 
 // Hover interaction
 const PHONE_CLUSTER_SCALE = 1 // phones only: scales the cluster radius and card size together (the cluster is width-limited now, so 1 keeps it clear of the edges)
-const PHONE_STEP_SVH = 60 // phones: scroll distance (in screen heights) per service while the cluster is pinned
 const FLOAT_HEIGHT = 0.6 // featured card height as a share of the panel height
 const FLOAT_WIDTH = 0.58 // ...capped so its width never exceeds this share of the panel width
 const IDLE_TEXT = 1 // opacity of the right-hand caption/keywords when nothing is hovered (1 = fully visible)
@@ -271,12 +270,11 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const prevActiveRef = useRef(null)
   const listRef = useRef(null)
   const pinnedRef = useRef(null) // desktop: the clicked service, held until a click elsewhere
-  const [openId, setOpenId] = useState(null) // phones: whose text stays open under its row
   const [activeId, setActiveId] = useState(null) // hovered service (null = none)
   const [shownId, setShownId] = useState(services[0]?.id ?? null) // whose copy is on the right
   const titleRefs = useRef([])
-  const lastScrollIdRef = useRef() // phones: the service the scroll last made active
-  const trackRef = useRef(null) // phones: the tall scroll track that pins the cluster
+  const carouselRef = useRef(null) // phones: the horizontal swipe strip of services
+  const lastSlideIdRef = useRef() // phones: the service the swipe last made active
   const intentRef = useRef(null)
   const visibleRef = useRef(true)
   const sizeRef = useRef({ w: 1, h: 1, R: 1, baseW: 1, finalW: 1, finalH: 1 })
@@ -915,7 +913,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       // drop focus too, so the same row can be picked again
       if (listRef.current?.contains(document.activeElement)) document.activeElement.blur()
       setTargetRef.current(null)
-      setOpenId(null) // phones: the open text closes with it
     }
     const cancel = () => (start = null)
     // capture phase, so nothing on the page can swallow the tap first
@@ -929,61 +926,46 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     }
   }, [])
 
-  // Phones/tablets: tapping a row toggles its card, and its text opens and stays open.
-  // Phones: tapping a row scrolls to that service's step; the scroll then makes it active.
-  const onRowTap = (id) => {
-    const track = trackRef.current
-    const i = services.findIndex((sv) => sv.id === id)
-    if (!track || i < 0) return
-    // activate right away (also re-picks a service the user just dismissed), then glide there
-    lastScrollIdRef.current = id
-    setOpenId(id)
+  // Phones: services are a native scroll-snap strip. The slide that settles in the middle
+  // lifts its card out of the cluster. Nothing is active until the person swipes or taps,
+  // and tapping outside the strip (handled above) drops the card back.
+  const onSlideTap = (id) => {
+    lastSlideIdRef.current = id
     setTarget(id)
-    const total = track.offsetHeight - window.innerHeight
-    const top = track.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({
-      top: top + ((i + 0.5) / services.length) * total,
-      behavior: reduced ? "auto" : "smooth",
-    })
   }
-
-  // Phones: the cluster is pinned while the page scrolls through the track, and the
-  // service whose step is in view becomes the active one (card lifted, text open).
   useEffect(() => {
     if (isDesktop) return
-    const track = trackRef.current
-    if (!track) return
-    const n = services.length
+    const strip = carouselRef.current?.querySelector("[data-strip]")
+    if (!strip) return
     let raf = 0
     const update = () => {
       raf = 0
-      const r = track.getBoundingClientRect()
-      const total = r.height - window.innerHeight
-      if (total <= 0 || !n) return
-      let id = null
-      if (r.top <= 0 && r.bottom > 0) {
-        const p = clamp(-r.top / total, 0, 0.9999)
-        id = services[Math.floor(p * n)]?.id ?? null
-      }
-      if (id === lastScrollIdRef.current) return
-      lastScrollIdRef.current = id
-      setOpenId(id)
-      setTargetRef.current(id)
+      const mid = strip.scrollLeft + strip.clientWidth / 2
+      let best = null
+      let bestDist = Infinity
+      Array.from(strip.children).forEach((el) => {
+        const id = el.dataset.svc
+        if (!id) return
+        const dist = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid)
+        if (dist < bestDist) {
+          bestDist = dist
+          best = id
+        }
+      })
+      if (best == null || best === lastSlideIdRef.current) return
+      lastSlideIdRef.current = best
+      setTargetRef.current(best)
     }
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update)
     }
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", onScroll)
-    update()
+    strip.addEventListener("scroll", onScroll, { passive: true })
     return () => {
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", onScroll)
+      strip.removeEventListener("scroll", onScroll)
       if (raf) cancelAnimationFrame(raf)
     }
   }, [isDesktop, services])
 
-  // Desktop: hovering previews; clicking pins until a click outside the list.
   const onRowClick = (id) => {
     pinnedRef.current = id
     setTarget(id)
@@ -1046,26 +1028,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const flat = (str = "") => str.replace(/\n/g, " ")
   const copyClass =
     "svc-keywords !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] m-0"
-  // Phones: size the cluster so it and the list (with its tallest text open) share one screen.
-  useEffect(() => {
-    const list = listRef.current
-    const root = rootRef.current
-    if (!list || !root || isDesktop) return
-    const measure = () => {
-      let rows = 0
-      let tallest = 0
-      Array.from(list.children).forEach((li) => {
-        rows += li.firstElementChild.offsetHeight + 1
-        tallest = Math.max(tallest, li.children[1]?.firstElementChild?.firstElementChild?.offsetHeight ?? 0)
-      })
-      root.style.setProperty("--svc-list-h", `${rows + tallest}px`)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(list)
-    document.fonts?.ready.then(measure)
-    return () => ro.disconnect()
-  }, [isDesktop, services])
 
   const topPad = "lg:pt-[clamp(72px,13svh,150px)]"
 
@@ -1100,15 +1062,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         </MaskRevealText>
       </div>
 
-      {/* Phones: a tall track holds a pinned stage (globe on top, service list under it).
-          On desktop both wrappers vanish (display: contents) and the grid works as before. */}
-      <div
-        ref={trackRef}
-        className="order-3 lg:contents"
-        style={isDesktop ? undefined : { height: `calc(100svh + ${Math.max(0, services.length - 1) * PHONE_STEP_SVH}svh)` }}
-      >
-      <div className="lg:contents max-lg:sticky max-lg:top-0 max-lg:h-[100svh] max-lg:flex max-lg:flex-col max-lg:pb-[max(12px,env(safe-area-inset-bottom))]">
-
       {/* Middle: the globe */}
       <div
         ref={wallRef}
@@ -1118,7 +1071,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         onPointerCancel={endDrag}
         onPointerLeave={() => (sim.current.cursorPitch = 0)}
         style={{ touchAction: "pan-y" }}
-        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-0 max-lg:h-[62svh] max-lg:mt-[3svh] max-lg:shrink-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
+        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-[56svh] max-lg:min-h-0 max-lg:h-[min(56svh,125vw)] max-lg:mt-[2svh] select-none overflow-hidden cursor-grab active:cursor-grabbing"
       >
         <div ref={hostRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
       </div>
@@ -1127,9 +1080,10 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           the service in view (set by scroll) is large with its text open, the others
           shrink to small names. Tapping a name scrolls to that service; tapping
           anywhere outside the list drops the card back into the cluster. */}
+      {isDesktop && (
       <ul
         ref={listRef}
-        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 max-lg:mt-2 lg:mt-0 p-0 z-10 max-lg:self-stretch max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-hidden lg:self-end"
+        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 lg:mt-0 p-0 z-10 lg:self-end"
         onPointerLeave={(e) => {
           if (isDesktop && e.pointerType !== "touch") setTarget(pinnedRef.current)
         }}
@@ -1137,10 +1091,9 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         {services.map((service, index) => {
           const isActive = activeId === service.id
           const isDim = activeId != null && !isActive
-          const tone = isActive ? "!text-[#f2f2f2]" : isDim ? (isDesktop ? "!text-[#575757]" : "!text-[#8c8c8c]") : "!text-[#cfcfcf]"
+          const tone = isActive ? "!text-[#f2f2f2]" : isDim ? "!text-[#575757]" : "!text-[#cfcfcf]"
           // Faint hairlines, identical in every state (idle, hover, dim) so they never distract
           const line = "border-white/[0.16]"
-          const open = !isDesktop && openId === service.id
           return (
             <li
               key={service.id}
@@ -1148,18 +1101,16 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
               onPointerEnter={isDesktop ? (e) => onRowPointerEnter(e, service.id) : undefined}
               onFocus={isDesktop ? () => setTarget(service.id) : undefined}
               onBlur={isDesktop ? () => setTarget(pinnedRef.current) : undefined}
-              onClick={isDesktop ? () => onRowClick(service.id) : () => onRowTap(service.id)}
+              onClick={() => onRowClick(service.id)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== " ") return
                 e.preventDefault()
-                if (isDesktop) onRowClick(service.id)
-                else onRowTap(service.id)
+                onRowClick(service.id)
               }}
-              aria-expanded={!isDesktop ? open : undefined}
               className={`group border-b ${line} transition-colors duration-300 outline-none focus-visible:border-white cursor-pointer`}
             >
               <div
-                style={{ height: isDesktop ? "var(--svc-row-h)" : open ? 46 : 28 }}
+                style={{ height: "var(--svc-row-h)" }}
                 className="grid grid-cols-[28%_1fr] lg:grid-cols-[29%_1fr] items-center"
               >
                 <span
@@ -1170,36 +1121,71 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 <span
                   ref={(el) => (titleRefs.current[index] = el)}
                   style={{ display: "inline-block", transformOrigin: "0% 50%" }}
-                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case ${isDesktop ? "!text-[clamp(26px,2.7vw,40px)]" : open ? "!text-[28px]" : "!text-[16px]"} !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
+                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[clamp(26px,2.7vw,40px)] !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
                 >
                   {service.title}
                 </span>
               </div>
 
-              {/* phones only: the same copy the desktop shows on the right */}
-              {!isDesktop && (
-                <div
-                  className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="pl-[28%] pb-2 pr-1">
-                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
-                        {service.captionText}
-                      </p>
-                      <p className="svc-keywords m-0 mt-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
-                        {flat(service.keywords)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
             </li>
           )
         })}
       </ul>
+      )}
 
-      </div>
-      </div>
+      {/* Phones: swipe strip. Native scroll-snap, no scroll-jacking. The slide in the middle
+          lifts its card out of the cluster; tapping outside the strip drops it back. */}
+      {!isDesktop && (
+        <div ref={listRef} className="order-4 relative z-10 -mx-5 mt-3">
+          <div
+            data-strip
+            role="list"
+            aria-label="Services"
+            className="flex gap-3 overflow-x-auto overscroll-x-contain snap-x snap-mandatory px-[8%] pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
+            {services.map((service, index) => {
+              const isActive = activeId === service.id
+              const isDim = activeId != null && !isActive
+              return (
+                <article
+                  key={service.id}
+                  role="listitem"
+                  data-svc={service.id}
+                  onClick={() => onSlideTap(service.id)}
+                  className={`snap-center shrink-0 w-[84%] border-t border-white/[0.16] pt-4 pb-3 transition-opacity duration-300 ${isDim ? "opacity-45" : "opacity-100"}`}
+                >
+                  <span className={`block text-[12px] leading-none ${isActive ? "text-[#f2f2f2]" : "text-[#8c8c8c]"} transition-colors duration-300`}>
+                    ({service.id})
+                  </span>
+                  <h3
+                    ref={(el) => (titleRefs.current[index] = el)}
+                    style={{ display: "inline-block", transformOrigin: "0% 50%" }}
+                    className="H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[28px] !leading-none !text-[#f2f2f2] m-0 mt-3 will-change-transform"
+                  >
+                    {service.title}
+                  </h3>
+                  <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
+                    {service.captionText}
+                  </p>
+                  <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
+                    {flat(service.keywords)}
+                  </p>
+                </article>
+              )
+            })}
+          </div>
+          <div aria-hidden="true" className="mt-3 flex justify-center gap-2">
+            {services.map((sv) => (
+              <span
+                key={sv.id}
+                className={`block h-[3px] rounded-full transition-all duration-300 ${activeId === sv.id ? "w-6 bg-[#f2f2f2]" : "w-1.5 bg-[#575757]"}`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
 
       {/* Right, bottom: caption title, caption text, then keywords (same size as the text, muted) */}
       <div

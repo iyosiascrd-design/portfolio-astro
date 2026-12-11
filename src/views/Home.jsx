@@ -607,6 +607,7 @@ const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
+const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
 // quantisation before dithering - that quantisation is what creates visible bands.
@@ -904,7 +905,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         lastW = vw
         lastH = viewH
         let dpr = window.devicePixelRatio || 1
-        dpr = Math.min(dpr, Math.sqrt(MAX_PIXELS / (vw * viewH)))
+        dpr = Math.min(dpr, Math.sqrt((vw < 768 ? PHONE_MAX_PIXELS : MAX_PIXELS) / (vw * viewH)))
         const k = Math.min(1, limit / (Math.max(vw, viewH) * dpr))
         W = Math.max(2, Math.round(vw * dpr * k))
         const H = Math.max(2, Math.round(viewH * dpr * k))
@@ -968,7 +969,17 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     layer.resize(true)
     render(travel.get())
 
-    const unsubscribe = travel.on("change", render)
+    // One draw per frame, in the same frame as the scroll that caused it. Drawing straight
+    // from every scroll event queues extra GL work on phones and the gradient stutters.
+    let raf = 0
+    const schedule = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        if (!disposed) render(travel.get())
+      })
+    }
+    const unsubscribe = travel.on("change", schedule)
 
     const onResize = () => {
       measureView()
@@ -979,6 +990,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     return () => {
       disposed = true
+      if (raf) cancelAnimationFrame(raf)
       unsubscribe()
       window.removeEventListener("resize", onResize)
       layer.destroy()
@@ -990,7 +1002,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)] [transform:translateZ(0)] [backface-visibility:hidden]"
       >
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
