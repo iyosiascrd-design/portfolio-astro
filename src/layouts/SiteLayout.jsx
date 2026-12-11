@@ -1,6 +1,6 @@
 // src/layouts/SiteLayout.jsx
 
-import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from "react"
+import React, { Suspense, useRef, useEffect, useLayoutEffect, useState, useCallback } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { motion, useMotionValue, useTransform, useSpring, useReducedMotion, cubicBezier } from "framer-motion"
 import { ArrowUp } from "lucide-react"
@@ -141,6 +141,8 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
   const animIdRef = useRef(null)
+  // Bumped when Safari restores a WebGL context it discarded, to rebuild GPU resources.
+  const [ctxKey, setCtxKey] = useState(0)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -155,6 +157,13 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
       return
     }
     if (!gl) return
+
+    // Safari discards WebGL contexts under memory pressure or when the tab is
+    // backgrounded. Without these handlers the canvas goes blank for good.
+    const onContextLost = (e) => { e.preventDefault() }
+    const onContextRestored = () => setCtxKey((k) => k + 1)
+    canvas.addEventListener("webglcontextlost", onContextLost)
+    canvas.addEventListener("webglcontextrestored", onContextRestored)
 
     const compile = (type, src) => {
       const s = gl.createShader(type)
@@ -216,6 +225,9 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     }
 
+    let ready = false
+    let footerActive = false
+
     const resize = () => {
       if (!container || !canvas) return
       const w = container.clientWidth
@@ -223,10 +235,17 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
       if (!w || !h) return
       const maxDpr = w < 768 ? 1 : 2
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
-      canvas.width = Math.round(w * dpr)
-      canvas.height = Math.round(h * dpr)
+      const nextW = Math.round(w * dpr)
+      const nextH = Math.round(h * dpr)
+      // Assigning canvas.width clears the canvas, so only do it when the size
+      // really changed. Safari fires resize events as its toolbar collapses.
+      if (nextW === canvas.width && nextH === canvas.height) return
+      canvas.width = nextW
+      canvas.height = nextH
       fluteCount = Math.max(10, Math.min(RECT_FLUTED_CONFIG.fluteCount, Math.round(w / 43)))
       allocGradientTarget(canvas.width * LIQUID_GRADIENT_CONFIG.textureScale, canvas.height * LIQUID_GRADIENT_CONFIG.textureScale)
+      // Repaint in the same frame so the cleared canvas is never shown blank.
+      if (ready && footerActive) drawFrame(performance.now())
     }
     resize()
     window.addEventListener("resize", resize)
@@ -245,7 +264,6 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
     }
     window.addEventListener("pointermove", onPointerMove)
 
-    let footerActive = false
     let footerObserver = null
     const spacer = document.getElementById("get-in-touch")
     if (spacer && "IntersectionObserver" in window) {
@@ -256,9 +274,7 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
     }
 
     const startTime = performance.now()
-    const render = (now) => {
-      animIdRef.current = requestAnimationFrame(render)
-      if (!footerActive) return
+    const drawFrame = (now) => {
       const elapsed = (now - startTime) * 0.001
       const c = LIQUID_GRADIENT_CONFIG
       pointer.x += (pointer.targetX - pointer.x) * 0.09
@@ -306,6 +322,13 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
       gl.uniform1f(G.uVerticalSmear, RECT_FLUTED_CONFIG.verticalSmear)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
     }
+
+    const render = (now) => {
+      animIdRef.current = requestAnimationFrame(render)
+      if (!footerActive) return
+      drawFrame(now)
+    }
+    ready = true
     animIdRef.current = requestAnimationFrame(render)
 
     return () => {
@@ -315,6 +338,8 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
         resizeObserver?.disconnect()
         window.removeEventListener("resize", resize)
         window.removeEventListener("pointermove", onPointerMove)
+        canvas.removeEventListener("webglcontextlost", onContextLost)
+        canvas.removeEventListener("webglcontextrestored", onContextRestored)
         if (gl) {
           gl.deleteProgram(liquid.program)
           gl.deleteShader(liquid.vs)
@@ -330,7 +355,7 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
         console.warn("WebGL cleanup error", e)
       }
     }
-  }, [])
+  }, [ctxKey])
 
   return (
     <div ref={containerRef} className={`absolute inset-0 overflow-hidden pointer-events-none z-0 ${className}`}>
@@ -347,7 +372,15 @@ function LazyFooterGlass(props) {
       setNear(true)
       return
     }
-    const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+    // Latch: once the footer has been near, keep the canvas mounted. Tearing
+    // down and recreating a WebGL context while scrolling shows a blank frame
+    // in Safari. The render loop already idles when the footer is off-screen.
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNear(true)
+        io.disconnect()
+      }
+    }, {
       rootMargin: "40% 0px 40% 0px",
     })
     io.observe(spacer)
@@ -500,7 +533,9 @@ function SiteLayoutInternal() {
     }
   }, [pathname, heroFade, headerFade, smoothHeaderFade])
 
-  useEffect(() => {
+  // Layout effect so the reset happens before paint. In a normal effect the new
+  // page is drawn at the old scroll position for a frame and then jumps.
+  useLayoutEffect(() => {
     const landingOnSection = !!window.location.hash
     if (!landingOnSection) {
       window.scrollTo(0, 0)
@@ -557,13 +592,15 @@ function SiteLayoutInternal() {
           <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
 
           <TransitionMain className="relative z-10 bg-[var(--bg-dark)] overflow-clip">
-            <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
+            <Suspense fallback={null}>
+              <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
+            </Suspense>
           </TransitionMain>
 
           <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
 
           <motion.footer
-            className="fixed bottom-0 left-0 z-0 flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
+            className="fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
             style={{
               visibility: footerVisibility,
               backgroundColor: footerTheme.bg,
