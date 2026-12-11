@@ -25,7 +25,6 @@ const RESUME_RATE = 0.8 // 1/s, how quickly auto-spin eases back after a release
 
 // Hover interaction
 const PHONE_CLUSTER_SCALE = 1 // phones only: scales the cluster radius and card size together (the cluster is width-limited now, so 1 keeps it clear of the edges)
-const PHONE_STEP_SVH = 45 // phones: scroll distance (in screen heights) per service while the cluster is pinned
 const FLOAT_HEIGHT = 0.6 // featured card height as a share of the panel height
 const FLOAT_WIDTH = 0.58 // ...capped so its width never exceeds this share of the panel width
 const IDLE_TEXT = 1 // opacity of the right-hand caption/keywords when nothing is hovered (1 = fully visible)
@@ -275,8 +274,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const [activeId, setActiveId] = useState(null) // hovered service (null = none)
   const [shownId, setShownId] = useState(services[0]?.id ?? null) // whose copy is on the right
   const titleRefs = useRef([])
-  const lastScrollIdRef = useRef() // phones: the service the scroll last made active
-  const trackRef = useRef(null) // phones: the tall scroll track that pins the cluster
   const intentRef = useRef(null)
   const visibleRef = useRef(true)
   const sizeRef = useRef({ w: 1, h: 1, R: 1, baseW: 1, finalW: 1, finalH: 1 })
@@ -929,76 +926,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     }
   }, [])
 
-  // Phones/tablets: tapping a row toggles its card, and its text opens and stays open.
-  // Phones: tapping a row scrolls to that service's step; the scroll then makes it active.
+  // Phones/tablets: tapping a row opens its text and lifts its card; tap again to close.
+  // The page scrolls normally.
   const onRowTap = (id) => {
-    const track = trackRef.current
-    const i = services.findIndex((sv) => sv.id === id)
-    if (!track || i < 0) return
-    // activate right away (also re-picks a service the user just dismissed), then glide there
-    lastScrollIdRef.current = id
-    setOpenId(id)
-    setTarget(id)
-    const total = track.offsetHeight - window.innerHeight
-    const top = track.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({
-      top: top + ((i + 0.5) / services.length) * total,
-      behavior: reduced ? "auto" : "smooth",
-    })
+    const next = openId === id ? null : id
+    setOpenId(next)
+    setTarget(next)
   }
-
-  // Phones: the cluster is pinned while the page scrolls through the track, and the
-  // service whose step is in view becomes the active one (card lifted, text open).
-  useEffect(() => {
-    if (isDesktop) return
-    const track = trackRef.current
-    if (!track) return
-    const n = services.length
-    let raf = 0
-    const update = () => {
-      raf = 0
-      const r = track.getBoundingClientRect()
-      const total = r.height - window.innerHeight
-      if (total <= 0 || !n) return
-      let id = null
-      if (r.top <= 0 && r.bottom > 0) {
-        const p = clamp(-r.top / total, 0, 0.9999)
-        id = services[Math.floor(p * n)]?.id ?? null
-      }
-      if (id === lastScrollIdRef.current) return
-      lastScrollIdRef.current = id
-      setOpenId(id)
-      setTargetRef.current(id)
-    }
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update)
-    }
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", onScroll)
-    update()
-    return () => {
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", onScroll)
-      if (raf) cancelAnimationFrame(raf)
-    }
-  }, [isDesktop, services])
-
-  // Phones: while the track is on screen, scrolling gently settles on a service
-  // (proximity snap, so it never fights a fast swipe). Off with reduced motion.
-  useEffect(() => {
-    if (isDesktop || reduced) return
-    const track = trackRef.current
-    if (!track || typeof IntersectionObserver === "undefined") return
-    const root = document.documentElement
-    const io = new IntersectionObserver(([e]) => {
-      root.style.scrollSnapType = e.isIntersecting ? "y proximity" : ""
-    })
-    io.observe(track)
-    return () => {
-      io.disconnect()
-      root.style.scrollSnapType = ""
-    }
-  }, [isDesktop])
 
   // Desktop: hovering previews; clicking pins until a click outside the list.
   const onRowClick = (id) => {
@@ -1117,24 +1051,9 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         </MaskRevealText>
       </div>
 
-      {/* Phones: a tall track holds a pinned stage (globe on top, service list under it).
-          On desktop both wrappers vanish (display: contents) and the grid works as before. */}
-      <div
-        ref={trackRef}
-        className="order-3 lg:contents max-lg:relative"
-        style={isDesktop ? undefined : { height: `calc(100svh + ${Math.max(0, services.length - 1) * PHONE_STEP_SVH}svh)` }}
-      >
-      {/* scroll-snap targets, one per service, at the middle of its step */}
-      {!isDesktop &&
-        services.map((sv, i) => (
-          <span
-            key={sv.id}
-            aria-hidden="true"
-            className="absolute left-0 h-px w-px pointer-events-none"
-            style={{ top: `${((i + 0.5) / services.length) * (services.length - 1) * PHONE_STEP_SVH}svh`, scrollSnapAlign: "start" }}
-          />
-        ))}
-      <div className="lg:contents max-lg:sticky max-lg:top-0 max-lg:h-[100svh] max-lg:flex max-lg:flex-col max-lg:pb-[max(12px,env(safe-area-inset-bottom))]">
+      {/* Phones: globe on top, service list under it, in normal page flow.
+          On desktop this wrapper vanishes (display: contents) and the grid works as before. */}
+      <div className="order-3 lg:contents max-lg:flex max-lg:flex-col">
 
       {/* Middle: the globe */}
       <div
@@ -1145,7 +1064,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         onPointerCancel={endDrag}
         onPointerLeave={() => (sim.current.cursorPitch = 0)}
         style={{ touchAction: "pan-y" }}
-        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-0 max-lg:h-[62svh] max-lg:mt-[3svh] max-lg:shrink-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
+        className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:justify-self-center lg:w-[43%] lg:row-start-1 lg:row-span-2 relative min-h-0 max-lg:h-[50svh] max-lg:mt-[3svh] max-lg:shrink-0 select-none overflow-hidden cursor-grab active:cursor-grabbing"
       >
         <div ref={hostRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
       </div>
@@ -1156,7 +1075,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           anywhere outside the list drops the card back into the cluster. */}
       <ul
         ref={listRef}
-        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 max-lg:mt-2 lg:mt-0 p-0 z-10 max-lg:self-stretch max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-hidden lg:self-end"
+        className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 max-lg:mt-2 lg:mt-0 p-0 z-10 max-lg:self-stretch lg:self-end"
         onPointerLeave={(e) => {
           if (isDesktop && e.pointerType !== "touch") setTarget(pinnedRef.current)
         }}
@@ -1225,7 +1144,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         })}
       </ul>
 
-      </div>
       </div>
 
       {/* Right, bottom: caption title, caption text, then keywords (same size as the text, muted) */}
