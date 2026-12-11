@@ -959,8 +959,13 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       fallback.style.display = "block"
       return {
         resize: () => false,
+        sync: true,
         paint(shift) {
-          fallback.style.transform = `translate3d(0, ${(-shift * viewH).toFixed(2)}px, 0)`
+          // Snap to whole device pixels: fractional translates make Safari re-rasterise the
+          // big gradient layer while scrolling, which shows up as shimmer/flicker.
+          const dpr = window.devicePixelRatio || 1
+          const y = Math.round(-shift * viewH * dpr) / dpr
+          fallback.style.transform = `translate3d(0, ${y}px, 0)`
         },
         destroy() {},
       }
@@ -988,7 +993,15 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         if (!disposed) render(travel.get())
       })
     }
-    const unsubscribe = travel.on("change", schedule)
+    // The CSS layer is just one transform write, so do it immediately: going through rAF
+    // makes it land a frame behind Safari's compositor-driven scroll, which reads as flicker.
+    const unsubscribe = travel.on("change", () => {
+      if (layer.sync) {
+        if (!disposed) render(travel.get())
+      } else {
+        schedule()
+      }
+    })
 
     const onResize = () => {
       measureView()
@@ -1012,13 +1025,20 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         ref={stageRef}
         aria-hidden="true"
         className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        style={{
+          isolation: "isolate",
+          transform: "translateZ(0)",
+          WebkitTransform: "translateZ(0)",
+          backfaceVisibility: "hidden",
+          WebkitBackfaceVisibility: "hidden",
+        }}
       >
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
           ref={fallbackRef}
-          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform" }}
+          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "100lvh", background: "#fff" }} />
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10 -mt-[100lvh]">{children}</div>
