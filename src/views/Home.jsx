@@ -777,6 +777,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const [epoch, setEpoch] = useState(0)
   const { scrollY } = useScroll()
   const travel = useMotionValue(0)
+  // Static white backing under the moving gradient layer. Once the layer's top has passed the
+  // top of the screen (travel ~0.40) it fully covers the stage, so the backing is invisible; it
+  // only shows if Safari is late painting the layer's lower tiles, so the dark base never flashes.
+  const backingOpacity = useTransform(travel, [0.4, 0.43], [0, 1])
 
   useEffect(() => {
     let anchorTop = 0
@@ -1241,12 +1245,13 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           WebkitBackfaceVisibility: "hidden",
         }}
       >
+        <motion.div aria-hidden="true" style={{ opacity: backingOpacity }} className="absolute inset-0 bg-white" />
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
           ref={fallbackRef}
           style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "250lvh", background: "#fff" }} />
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
