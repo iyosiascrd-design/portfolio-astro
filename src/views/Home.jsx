@@ -639,6 +639,14 @@ const CSS_GRADIENT_ON_IOS = true
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+
+// Safari's ScrollTimeline/WAAPI implementation can intermittently reset a scroll-linked
+// animation to a keyframe during momentum scrolling. Keep Safari on the deterministic
+// bitmap + scroll-value path instead of handing the gradient to ScrollTimeline.
+const IS_SAFARI =
+  typeof navigator !== "undefined" &&
+  /Safari/i.test(navigator.userAgent) &&
+  !/(Chrome|Chromium|CriOS|Edg|OPR|FxiOS|Firefox)/i.test(navigator.userAgent)
 const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
@@ -1221,10 +1229,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const useCssGradient = CSS_GRADIENT_ON_IOS && IS_IOS
+    // Safari (desktop and iOS) uses the stable bitmap fallback and is driven directly
+    // by the same scroll progress as the rest of the page. Do not use ScrollTimeline here.
+    // Chromium keeps the existing WebGL path, which is smooth on mobile Chrome.
+    const useCssGradient = IS_SAFARI || (CSS_GRADIENT_ON_IOS && IS_IOS)
     const layer =
-      (useCssGradient ? createScrollLayer() : null) ||
-      (useCssGradient ? null : createGlLayer()) ||
+      (useCssGradient ? createFallbackLayer() : createGlLayer()) ||
       createFallbackLayer()
     if (!layer) return
 
