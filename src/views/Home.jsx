@@ -625,6 +625,21 @@ const IS_IOS =
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 const PHONE_MAX_PIXELS = 2.2e6
 
+// Chrome (including Chrome on iOS) flickers a tall transformed gradient while
+// scrolling: the layer is taller than the GPU texture limit, so it tiles, and
+// live WebGL presents a fresh buffer against the compositor. A still bitmap
+// blitted into a viewport-sized canvas stays one piece.
+function isChromiumBrowser() {
+  return typeof navigator !== "undefined" && /Chrome|CriOS/.test(navigator.userAgent)
+}
+
+function preferStillGradient() {
+  if (typeof window === "undefined") return false
+  if (IS_IOS) return true
+  if (window.innerWidth < 1024) return true
+  return !!window.matchMedia?.("(pointer: coarse)").matches
+}
+
 function buildLut() {
   const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
@@ -792,7 +807,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       timer = setTimeout(remeasure, 120)
     }
     const onResize = () => {
-      if (isIos && window.innerWidth === lastW) return
+      // Toolbar show/hide fires resize with the same width. Re-measuring then
+      // jumps the gradient on Chrome while the finger is still down.
+      if (preferStillGradient() && window.innerWidth === lastW) return
       lastW = window.innerWidth
       scheduleRemeasure()
     }
@@ -974,18 +991,21 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const BITMAP_MAX_PIXELS = 2.4e6
-    const mountBentBitmap = () => {
-      if (!fallback) return null
+    const mountBentBitmap = ({ attach = true } = {}) => {
+      if (attach && !fallback) return null
       const own = document.createElement("canvas")
       const ctx = own.getContext("2d")
       if (!ctx) return null
       own.setAttribute("aria-hidden", "true")
       own.style.cssText = "position:absolute;left:0;top:0;width:100%;display:block;pointer-events:none"
-      fallback.insertBefore(own, fallback.firstChild)
-      fallback.style.background = "none"
+      if (attach) {
+        fallback.insertBefore(own, fallback.firstChild)
+        fallback.style.background = "none"
+      }
 
       let lastVw = 0
       let lastVh = 0
+      let hCss = 0
       const smooth = (a, b, x) => {
         const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
         return t * t * (3 - 2 * t)
@@ -1000,7 +1020,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
         const depth = BEND * fit
         const rows = V_MAX + depth
-        const hCss = Math.ceil(rows * viewH)
+        hCss = Math.ceil(rows * viewH)
         const dpr = window.devicePixelRatio || 1
         const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
         const W = Math.max(2, Math.round(vw * sc))
@@ -1008,8 +1028,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
         own.width = W
         own.height = H
-        own.style.height = `${hCss}px`
-        fallback.style.height = `${hCss}px`
+        if (attach) {
+          own.style.height = `${hCss}px`
+          fallback.style.height = `${hCss}px`
+        }
 
         const img = ctx.createImageData(W, H)
         const d = img.data
@@ -1055,10 +1077,71 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       return {
         update,
+        canvas: own,
+        get height() { return hCss },
         destroy() {
           own.remove()
+          if (!attach || !fallback) return
           fallback.style.background = FALLBACK_GRADIENT
           fallback.style.height = `${V_MAX * 100}lvh`
+        },
+      }
+    }
+
+    // Chromium mobile: copy a window of the still bitmap into the on-screen
+    // canvas. The canvas is only as tall as the stage, so Chrome never splits
+    // the gradient across texture tiles while it scrolls.
+    const createBlitLayer = () => {
+      const bmp = mountBentBitmap({ attach: false })
+      if (!bmp || !bmp.update(true)) {
+        bmp?.destroy()
+        return null
+      }
+      const ctx = canvas.getContext("2d", { alpha: false })
+      if (!ctx) {
+        bmp.destroy()
+        return null
+      }
+      canvas.style.display = "block"
+      if (fallback) fallback.style.display = "none"
+
+      let cssW = 0
+      let cssH = 0
+      const resize = () => {
+        bmp.update(false)
+        const w = stage.clientWidth || window.innerWidth || 0
+        const h = stage.clientHeight || viewH || 0
+        if (!w || !h) return false
+        if (w === cssW && h === cssH && canvas.width > 0) return false
+        cssW = w
+        cssH = h
+        let dpr = window.devicePixelRatio || 1
+        dpr = Math.min(dpr, 4096 / w, 4096 / h)
+        canvas.width = Math.max(2, Math.round(w * dpr))
+        canvas.height = Math.max(2, Math.round(h * dpr))
+        return true
+      }
+
+      return {
+        sync: true,
+        resize,
+        paint(shift) {
+          if (!cssW || !cssH) return
+          const dpr = canvas.width / cssW
+          const y = Math.round(-shift * viewH * dpr) / dpr
+          const bh = bmp.height
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          ctx.fillStyle = "#050505"
+          ctx.fillRect(0, 0, cssW, cssH)
+          if (bh > 0) ctx.drawImage(bmp.canvas, 0, y, cssW, bh)
+          const whiteTop = y + bh
+          if (whiteTop < cssH) {
+            ctx.fillStyle = "#ffffff"
+            ctx.fillRect(0, whiteTop, cssW, cssH - whiteTop)
+          }
+        },
+        destroy() {
+          bmp.destroy()
         },
       }
     }
@@ -1260,10 +1343,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const useCssGradient = CSS_GRADIENT_ON_IOS && isIos
+    const still = preferStillGradient()
     const layer =
-      (useCssGradient ? createScrollLayer() : null) ||
-      (useCssGradient ? null : createGlLayer()) ||
+      (still && isChromiumBrowser() ? createBlitLayer() : null) ||
+      (still ? null : createGlLayer()) ||
       createFallbackLayer()
     if (!layer) return
 
@@ -1295,7 +1378,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     })
 
+    let resizeW = window.innerWidth
     const onResize = () => {
+      if (preferStillGradient() && window.innerWidth === resizeW) return
+      resizeW = window.innerWidth
       measureView()
       layer.resize(false)
       render(travel.get())
@@ -1316,7 +1402,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        className="sticky top-0 z-0 w-full overflow-clip pointer-events-none bg-[var(--bg-dark)]"
         style={{
           height: `calc(100lvh + ${bleed}px)`,
           isolation: "isolate",
