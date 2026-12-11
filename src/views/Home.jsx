@@ -280,6 +280,12 @@ const EXPERTISE_CURSOR = {
   mass: 0.3,
 }
 const EXPERTISE_SHIFT = 0
+// Eased (smoothstep) white fade. A plain two-stop linear gradient has a visible kink at each end;
+// easing the alpha removes it.
+const ABOUT_FADE = `linear-gradient(to bottom, ${[0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]
+  .map((t) => `rgba(255,255,255,${(t * t * (3 - 2 * t)).toFixed(3)}) ${(t * 36).toFixed(1)}vh`)
+  .join(", ")})`
+
 const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
 const SITE_SECONDARY_GREY = "#8a8a8a"
 // Expertise list type ramp: #1d1d1f title and copy, #6e6e73 tools.
@@ -631,6 +637,8 @@ const STOPS = [
 const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
+// Extra pure-white rows baked below the ramp, in viewport heights.
+const WHITE_TAIL = 1.2
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
 // quantisation before dithering - that quantisation is what creates visible bands.
@@ -756,7 +764,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const fit = Math.min(1, Math.max(0.45, vw / viewportHeight / 1.6))
       arcDepth = BEND * fit
 
-      const cssHeight = Math.ceil((V_MAX + arcDepth) * viewportHeight)
+      // The canvas carries its own pure-white tail (value clamps to 1 past the ramp), so there is
+      // no separate white element and no seam where one layer ends and another begins.
+      const cssHeight = Math.ceil((V_MAX + arcDepth + WHITE_TAIL) * viewportHeight)
       const dpr = window.devicePixelRatio || 1
       const bitmapKey = `${vw}:${viewportHeight}:${dpr}`
       if (bitmapKey === lastBitmapKey) return
@@ -769,10 +779,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.height = height
       canvas.style.width = "100%"
       canvas.style.height = `${cssHeight}px`
-      // Track must include the white tail, otherwise `contain: paint` clips it away and the
-      // dark stage background shows through once the sunrise has scrolled up.
-      const whiteHeight = Math.max(viewportHeight * 1.2, 1)
-      track.style.height = `${cssHeight - 1 + whiteHeight}px`
+      track.style.height = `${cssHeight}px`
 
       const image = ctx.createImageData(width, height)
       const pixels = image.data
@@ -815,13 +822,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         }
       }
       ctx.putImageData(image, 0, 0)
-
-      // White continues below the baked gradient, exactly as in the original transition.
-      const white = track.querySelector("[data-sunrise-white]")
-      if (white) {
-        white.style.top = `${cssHeight - 1}px`
-        white.style.height = `${whiteHeight}px`
-      }
     }
 
     const measure = () => {
@@ -917,7 +917,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           }}
         >
           <canvas ref={canvasRef} style={{ display: "block" }} />
-          <div data-sunrise-white style={{ position: "absolute", left: 0, width: "100%", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>
@@ -1772,7 +1771,7 @@ export default function Home() {
           style={{
             // Let the sunrise remain visible behind the top of About, then blend
             // continuously into the section's solid white surface.
-            background: "linear-gradient(to bottom, rgba(255,255,255,0) 0%, #fff 36vh)",
+            background: ABOUT_FADE,
           }}
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
