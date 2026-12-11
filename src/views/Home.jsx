@@ -736,7 +736,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const track = trackRef.current
     const canvas = canvasRef.current
     const anchor = anchorRef?.current
-    const ctx = canvas?.getContext("2d", { alpha: false, desynchronized: true })
+    const ctx = canvas?.getContext("2d", { alpha: false })
     if (!stage || !track || !canvas || !ctx || !anchor) return
 
     const lut = buildLut()
@@ -766,7 +766,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       // The canvas carries its own pure-white tail (value clamps to 1 past the ramp), so there is
       // no separate white element and no seam where one layer ends and another begins.
-      const cssHeight = Math.ceil((V_MAX + arcDepth + WHITE_TAIL) * viewportHeight)
+      const cssHeight = Math.ceil((V_MAX + arcDepth) * viewportHeight)
       const dpr = window.devicePixelRatio || 1
       const bitmapKey = `${vw}:${viewportHeight}:${dpr}`
       if (bitmapKey === lastBitmapKey) return
@@ -779,7 +779,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.height = height
       canvas.style.width = "100%"
       canvas.style.height = `${cssHeight}px`
-      track.style.height = `${cssHeight}px`
+      // Track is taller than the canvas; its plain white background is the tail. Canvas rows
+      // end in exact #fff, so the join is seamless and Safari keeps a smaller bitmap layer.
+      track.style.height = `${cssHeight + Math.ceil(WHITE_TAIL * viewportHeight)}px`
 
       const image = ctx.createImageData(width, height)
       const pixels = image.data
@@ -837,7 +839,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const index = Math.min(lutMax, Math.max(0, Math.round((normalized / V_MAX) * lutMax))) * 3
       const luminance =
         0.2126 * lut[index] + 0.7152 * lut[index + 1] + 0.0722 * lut[index + 2]
-      const isLight = luminance > HEADER_TONE_THRESHOLD
+      const isLight =
+        lastTone === null
+          ? luminance > HEADER_TONE_THRESHOLD
+          : lastTone
+            ? luminance > HEADER_TONE_THRESHOLD - 0.05
+            : luminance > HEADER_TONE_THRESHOLD + 0.05
       if (isLight !== lastTone) {
         lastTone = isLight
         notify(isLight)
@@ -876,7 +883,14 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     paintBentBitmap()
     render()
 
-    window.addEventListener("scroll", scheduleRender, { passive: true })
+    const onScroll = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      render()
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("resize", remeasure, { passive: true })
     window.addEventListener("orientationchange", remeasure, { passive: true })
     window.addEventListener("load", remeasure, { once: true })
@@ -892,7 +906,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       if (rafId) cancelAnimationFrame(rafId)
       if (resizeRaf) cancelAnimationFrame(resizeRaf)
       observer.disconnect()
-      window.removeEventListener("scroll", scheduleRender)
+      window.removeEventListener("scroll", onScroll)
       window.removeEventListener("resize", remeasure)
       window.removeEventListener("orientationchange", remeasure)
       window.removeEventListener("load", remeasure)
@@ -914,6 +928,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
             willChange: "transform", transform: "translate3d(0, 0, 0)",
             backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden",
             contain: "layout paint style",
+            background: "#fff",
           }}
         >
           <canvas ref={canvasRef} style={{ display: "block" }} />
