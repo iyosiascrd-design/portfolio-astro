@@ -1018,6 +1018,7 @@ export default function Home() {
   const pageTransition = usePageTransition()
   const pageReady = usePageReady()
   const reduceMotion = useReducedMotion()
+  const safariWebKit = isSafariWebKit()
 
   const outletCtx = useOutletContext()
   const setHeaderLight = outletCtx?.setHeaderLight || (() => {})
@@ -1451,7 +1452,8 @@ export default function Home() {
   }, [vp.isMobile])
 
   useEffect(() => {
-    if (!vp.isDesktop) return
+    // Safari gets a static expertise list; avoid scroll-driven focus updates.
+    if (!vp.isDesktop || safariWebKit) return
     const rows = expertiseRefs.current.filter(Boolean)
     if (!rows.length) return
 
@@ -1488,7 +1490,8 @@ export default function Home() {
   }, [vp.isDesktop])
 
   useEffect(() => {
-    if (vp.isDesktop) return
+    // Avoid scroll-linked GSAP opacity/transform updates on Safari/WebKit.
+    if (vp.isDesktop || safariWebKit) return
 
     hoverRef.current = null
     expertiseCursorRef.current?.setHovered(null)
@@ -1850,9 +1853,9 @@ export default function Home() {
                 )}
 
                 <motion.ul
-                  variants={listContainerVariants}
-                  initial={reduceMotion ? false : "hidden"}
-                  whileInView={reduceMotion ? undefined : "show"}
+                  variants={safariWebKit ? undefined : listContainerVariants}
+                  initial={safariWebKit || reduceMotion ? false : "hidden"}
+                  whileInView={safariWebKit || reduceMotion ? undefined : "show"}
                   viewport={{ once: true, amount: 0.1, margin: "0px 0px -25% 0px" }}
                   onMouseLeave={() => {
                     hoverRef.current = null
@@ -1868,7 +1871,7 @@ export default function Home() {
                         ref={(el) => {
                           expertiseRefs.current[index] = el
                         }}
-                        variants={listRowVariants}
+                        variants={safariWebKit ? undefined : listRowVariants}
                         data-focus="idle"
                         tabIndex={vp.isDesktop ? 0 : undefined}
                         onPointerEnter={vp.isDesktop ? (e) => {
@@ -1890,7 +1893,7 @@ export default function Home() {
                         className="flex flex-col w-full m-0"
                       >
                         <motion.div
-                          variants={listDividerVariants}
+                          variants={safariWebKit ? undefined : listDividerVariants}
                           style={{ backgroundColor: SITE_DIVIDER }}
                           className="w-full h-[1px] origin-left"
                         />
@@ -1904,16 +1907,22 @@ export default function Home() {
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               className=""
                             >
-                              <MaskRevealText
-                                as="h3"
-                                mode="words"
-                                active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                delay={0.05}
-                                stagger={0.04}
-                                className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
-                              >
-                                {item.title}
-                              </MaskRevealText>
+                              {safariWebKit ? (
+                                <h3 className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}>
+                                  {item.title}
+                                </h3>
+                              ) : (
+                                <MaskRevealText
+                                  as="h3"
+                                  mode="words"
+                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
+                                  delay={0.05}
+                                  stagger={0.04}
+                                  className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
+                                >
+                                  {item.title}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
 
                           <div
@@ -1927,16 +1936,22 @@ export default function Home() {
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               className=""
                             >
-                              <MaskRevealText
-                                as="p"
-                                mode="words"
-                                active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                delay={0.15}
-                                stagger={0.015}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
-                              >
-                                {glueLastWords(item.description)}
-                              </MaskRevealText>
+                              {safariWebKit ? (
+                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]">
+                                  {glueLastWords(item.description)}
+                                </p>
+                              ) : (
+                                <MaskRevealText
+                                  as="p"
+                                  mode="words"
+                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
+                                  delay={0.15}
+                                  stagger={0.015}
+                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
+                                >
+                                  {glueLastWords(item.description)}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
 
                             <motion.div
@@ -1945,16 +1960,22 @@ export default function Home() {
                               style={{ color: "#6e6e73" }}
                               className="mt-[10px]"
                             >
-                              <MaskRevealText
-                                as="p"
-                                mode="words"
-                                active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                delay={0.3}
-                                stagger={0.02}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
-                              >
-                                {item.tools.join(", ")}
-                              </MaskRevealText>
+                              {safariWebKit ? (
+                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0">
+                                  {item.tools.join(", ")}
+                                </p>
+                              ) : (
+                                <MaskRevealText
+                                  as="p"
+                                  mode="words"
+                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
+                                  delay={0.3}
+                                  stagger={0.02}
+                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
+                                >
+                                  {item.tools.join(", ")}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
                           </div>
 
@@ -1989,7 +2010,7 @@ export default function Home() {
 
                   <motion.li
                     aria-hidden="true"
-                    variants={listDividerVariants}
+                    variants={safariWebKit ? undefined : listDividerVariants}
                     style={{ backgroundColor: SITE_DIVIDER }}
                     className="w-full h-[1px] origin-left list-none"
                   />
