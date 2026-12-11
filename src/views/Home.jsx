@@ -607,6 +607,12 @@ const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
+// Flip to true to draw the gradient with plain CSS on iPhone/iPad (no bend, no dither) if the
+// WebGL gradient still flashes in Safari. CSS transforms stay in step with scrolling there.
+const CSS_GRADIENT_ON_IOS = false
+const IS_IOS =
+  typeof navigator !== "undefined" &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
@@ -832,7 +838,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           antialias: false,
           depth: false,
           stencil: false,
-          preserveDrawingBuffer: false,
+          // Safari clears the canvas after each composite; if a scroll frame is composited
+          // before the next draw, the gradient flashes. Keeping the buffer avoids that.
+          preserveDrawingBuffer: true,
         })
       } catch {
         gl = null
@@ -957,7 +965,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const layer = createGlLayer() || createFallbackLayer()
+    const layer = (CSS_GRADIENT_ON_IOS && IS_IOS ? null : createGlLayer()) || createFallbackLayer()
     if (!layer) return
 
     const render = (sv) => {
@@ -1002,7 +1010,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)] [transform:translateZ(0)] [backface-visibility:hidden]"
+        className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
       >
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
