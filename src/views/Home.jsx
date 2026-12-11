@@ -1147,10 +1147,18 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               nextBack = null
             }
           }
-          if (anim) anim.cancel()
-          if (backAnim) backAnim.cancel()
+          // Keep the old animations running until the new ones have a start time. Cancelling
+          // them first leaves a frame where the layer has no animation at all (or a pending one
+          // sitting at its first keyframe), and that frame is the flash.
+          const prevAnim = anim
+          const prevBack = backAnim
           anim = next
           backAnim = nextBack
+          const dropPrev = () => {
+            if (prevAnim) prevAnim.cancel()
+            if (prevBack) prevBack.cancel()
+          }
+          Promise.all([next.ready, nextBack ? nextBack.ready : null]).then(dropPrev, dropPrev)
         } catch {
           return false
         }
@@ -1177,16 +1185,22 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const scheduleStableRebuild = () => {
         if (rebuildRaf) return
         let previousY = window.scrollY
+        let previousH = root.scrollHeight
         let stillFrames = 0
         const check = () => {
           const currentY = window.scrollY
-          if (Math.abs(currentY - previousY) > 0.5) {
+          const currentH = root.scrollHeight
+          // The page height changes every frame while the service accordion opens, which moves
+          // the anchor under the gradient. Rebuilding the timeline on each of those frames is
+          // what made it flicker, so wait until both the scroll and the page height have settled.
+          if (Math.abs(currentY - previousY) > 0.5 || currentH !== previousH) {
             previousY = currentY
+            previousH = currentH
             stillFrames = 0
           } else {
             stillFrames += 1
           }
-          if (stillFrames < 2) {
+          if (stillFrames < 6) {
             rebuildRaf = requestAnimationFrame(check)
             return
           }
