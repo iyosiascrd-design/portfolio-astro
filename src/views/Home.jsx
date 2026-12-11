@@ -5,8 +5,6 @@ import React, {
   useLayoutEffect,
   useContext,
   memo,
-  forwardRef,
-  useImperativeHandle,
 } from "react"
 import {
   motion,
@@ -15,7 +13,6 @@ import {
   useMotionValue,
   useTransform,
   useInView,
-  useReducedMotion,
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
@@ -280,12 +277,6 @@ const EXPERTISE_CURSOR = {
   mass: 0.3,
 }
 const EXPERTISE_SHIFT = 0
-// Eased (smoothstep) white fade. A plain two-stop linear gradient has a visible kink at each end;
-// easing the alpha removes it.
-const ABOUT_FADE = `linear-gradient(to bottom, ${[0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]
-  .map((t) => `rgba(255,255,255,${(t * t * (3 - 2 * t)).toFixed(3)}) ${(t * 36).toFixed(1)}vh`)
-  .join(", ")})`
-
 const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
 const SITE_SECONDARY_GREY = "#8a8a8a"
 // Expertise list type ramp: #1d1d1f title and copy, #6e6e73 tools.
@@ -299,9 +290,7 @@ const TILT_ENTER = -3
 const CLIP_HIDDEN = "inset(100% 0% 0% 0%)"
 const CLIP_SHOWN = "inset(0% 0% 0% 0%)"
 
-const ExpertiseCursorImage = memo(forwardRef(function ExpertiseCursorImage({ x, y, ratios }, ref) {
-  const [hoveredIndex, setHoveredIndex] = useState(null)
-  useImperativeHandle(ref, () => ({ setHovered: setHoveredIndex }), [])
+const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
   const c = EXPERTISE_CURSOR
   const sx = useSpring(x, { stiffness: c.stiffness, damping: c.damping, mass: c.mass })
   const sy = useSpring(y, { stiffness: c.stiffness, damping: c.damping, mass: c.mass })
@@ -333,7 +322,6 @@ const ExpertiseCursorImage = memo(forwardRef(function ExpertiseCursorImage({ x, 
       const el = imgRefs.current[i]
       if (!el) return
       const active = hoveredIndex === i
-      el.style.willChange = "transform, opacity, clip-path"
       gsap.to(el, {
         ...(active
           ? { clipPath: CLIP_SHOWN }
@@ -344,7 +332,6 @@ const ExpertiseCursorImage = memo(forwardRef(function ExpertiseCursorImage({ x, 
         duration: reduce ? 0 : active ? 0.65 : 0.45,
         ease: active ? "expo.out" : "power3.out",
         overwrite: "auto",
-        onComplete: () => { el.style.willChange = "auto" },
       })
     })
   }, [hoveredIndex])
@@ -387,13 +374,13 @@ const ExpertiseCursorImage = memo(forwardRef(function ExpertiseCursorImage({ x, 
               clipPath: CLIP_HIDDEN,
               transform: `scale(${item.scale * 0.82}) rotate(${item.tilt + TILT_ENTER}deg)`,
             }}
-            className="absolute object-contain select-none pointer-events-none"
+            className="absolute object-contain select-none pointer-events-none will-change-[transform,opacity]"
           />
         )
       })}
     </motion.div>
   )
-}))
+}
 
 
 const RollingText = ({ text, active }) => (
@@ -565,7 +552,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
       {...a11y}
     >
       <div className="w-full">
-        <div ref={liftRef} className="">
+        <div ref={liftRef} className="will-change-transform">
           <div data-zoom-group className="relative ticker-zoom-group">
             {project && (
               <div
@@ -621,6 +608,8 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
+const BASE_SHIFT = -1.0
+const SPEED = 2.65
 // Arc depth as a fraction of screen height. Change BEND only (up to about 0.16).
 // TOP_BEND must equal BEND, otherwise the colour bands get squeezed and distorted.
 const BEND = 0.16
@@ -633,8 +622,20 @@ const STOPS = [
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
+// Switch the backing in one compositor step. A fractional opacity blends white with the
+// dark stage and creates the visible grey band during the scroll handoff.
+const BACKING_SWITCH_AT = 0.60
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
+const MAX_PIXELS = 6e6
+// iPhone/iPad draw the gradient with plain CSS (no bend, no dither): a WebGL canvas inside a
+// sticky layer can't keep up with Safari's momentum scrolling and flashes on fast scrolls,
+// while a CSS transform stays in step. Set to false to go back to the WebGL gradient.
+const CSS_GRADIENT_ON_IOS = true
+const IS_IOS =
+  typeof navigator !== "undefined" &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
 // quantisation before dithering - that quantisation is what creates visible bands.
@@ -713,199 +714,608 @@ function buildLut() {
   return src
 }
 
-// The sunrise is a static layer that scrolls natively with the page. Nothing is moved from
-// JavaScript while scrolling, so Safari's compositor-thread scrolling cannot drift against it.
-// (The old version pinned it in a sticky stage and updated a transform on every scroll event,
-// which always lands a frame late in Safari and shows up as heavy jitter.)
-const CANVAS_TOP_V = 0.5 // ramp value at the canvas' first row (still pure #050505)
-const WHITE_AT_V = 1.4 // ramp value that sits at the top of the About section
+const VERT_SHADER = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`
+
+const FRAG_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uLut;
+uniform vec2 uRes;
+uniform float uShift;
+uniform float uTopDepth;
+uniform float uBottomDepth;
+out vec4 outColor;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  float nx = gl_FragCoord.x / uRes.x;
+  float t = 1.0 - gl_FragCoord.y / uRes.y;
+  float dx = nx - 0.5;
+  float arc = 1.0 - 4.0 * dx * dx;
+  float vb = t + uShift;
+
+  float w = clamp((1.0 - vb) / 0.6, 0.0, 1.0);
+  float m = w * w * (3.0 - 2.0 * w);
+  float depth = mix(uBottomDepth, uTopDepth, m);
+
+  float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
+  vec3 col = texture(uLut, vec2((vv * 2047.0 + 0.5) / 2048.0, 0.5)).rgb;
+
+  // Independent triangular-PDF dither per channel (+-1 LSB), at physical pixel resolution.
+  // Independent channels matter: R, G and B step at different positions in the dark ramp, so a
+  // shared luminance-only noise leaves visible hue-shifted bands.
+  vec2 p = gl_FragCoord.xy;
+  vec3 n = vec3(
+    hash12(p) + hash12(p + vec2(19.7, 43.1)),
+    hash12(p + vec2(71.3, 11.9)) + hash12(p + vec2(5.1, 97.7)),
+    hash12(p + vec2(53.9, 29.3)) + hash12(p + vec2(83.3, 61.7))
+  ) - 1.0;
+  float fade = smoothstep(0.06, 0.11, vv) * (1.0 - smoothstep(0.95, 0.985, vv));
+  col += (n / 255.0) * fade;
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
+  (s) => `rgb(${s[1]},${s[2]},${s[3]}) ${((s[0] / V_MAX) * 100).toFixed(2)}%`
+).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
-  const wrapRef = useRef(null)
+  // iOS Safari shows page content below 100lvh, behind its floating toolbar. Let the sticky
+  // stage bleed past it so the dark base never peeks out there. Gradient maths ignores the bleed.
+  const bleed = CSS_GRADIENT_ON_IOS && IS_IOS ? 160 : 0
+  const stageRef = useRef(null)
   const canvasRef = useRef(null)
-  const whiteRef = useRef(null)
-  const toneCallbackRef = useRef(onHeaderTone)
-  toneCallbackRef.current = onHeaderTone
+  const fallbackRef = useRef(null)
+  const backingRef = useRef(null)
+  const toneRef = useRef(onHeaderTone)
+  toneRef.current = onHeaderTone
+  const [epoch, setEpoch] = useState(0)
+  const { scrollY } = useScroll()
+  const travel = useMotionValue(0)
+  // The backing is controlled by exactly one scroll driver: ScrollTimeline when available,
+  // otherwise the same render pass that updates the fallback/WebGL gradient.
 
   useEffect(() => {
-    const wrap = wrapRef.current
+    let anchorTop = 0
+    let vh = 0
+
+    const measure = () => {
+      const el = anchorRef?.current
+      vh = (stageRef.current?.clientHeight || 0) - bleed
+      if (vh <= 0) vh = window.innerHeight || 800
+      if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
+    }
+    const update = (y) => {
+      if (!vh) return
+      const progress = (vh - (anchorTop - y)) / (vh * 1.5)
+      travel.set(Math.max(0, Math.min(1, progress)))
+    }
+    const remeasure = () => {
+      measure()
+      update(window.scrollY)
+    }
+
+    remeasure()
+    const unsubscribe = scrollY.on("change", update)
+    const ro = new ResizeObserver(remeasure)
+    ro.observe(document.documentElement)
+    window.addEventListener("resize", remeasure)
+    window.addEventListener("load", remeasure)
+    return () => {
+      unsubscribe()
+      ro.disconnect()
+      window.removeEventListener("resize", remeasure)
+      window.removeEventListener("load", remeasure)
+    }
+  }, [anchorRef, scrollY, travel])
+
+  useEffect(() => {
+    const stage = stageRef.current
     const canvas = canvasRef.current
-    const white = whiteRef.current
-    const anchor = anchorRef?.current
-    const ctx = canvas?.getContext("2d", { alpha: false })
-    if (!wrap || !canvas || !white || !ctx || !anchor) return
+    const fallback = fallbackRef.current
+    const backing = backingRef.current
+    if (!stage || !canvas) return
 
     const lut = buildLut()
-    const lutMax = LUT_SIZE - 1
-    const BITMAP_MAX_PIXELS = 2.4e6
-    let viewportHeight = 0
-    let canvasTopDoc = 0
-    let arcDepth = 0
-    let lastBitmapKey = ""
-    let resizeRaf = 0
-    let scrollRaf = 0
-    let lastTone = null
+    const lutScale = (LUT_SIZE - 1) / V_MAX
     let disposed = false
+    let lastLight = null
+    let viewH = 0
 
-    const smooth = (a, b, x) => {
-      const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
-      return t * t * (3 - 2 * t)
+    const measureView = () => {
+      viewH = stage.clientHeight - bleed
+      if (viewH <= 0) viewH = window.innerHeight || 800
     }
+    measureView()
 
-    const paintBitmap = () => {
-      const vw = Math.max(1, window.innerWidth || 390)
-      // Use the large viewport height so the layer does not resize with Safari's toolbar.
-      const probe = wrap.querySelector("[data-lvh-probe]")
-      viewportHeight = Math.max(1, (probe && probe.offsetHeight) || window.innerHeight || 800)
-      const fit = Math.min(1, Math.max(0.45, vw / viewportHeight / 1.6))
-      arcDepth = BEND * fit
-
-      const cssHeight = Math.ceil((V_MAX + arcDepth - CANVAS_TOP_V) * viewportHeight)
-      const dpr = window.devicePixelRatio || 1
-      const bitmapKey = `${vw}:${viewportHeight}:${dpr}`
-      if (bitmapKey === lastBitmapKey) return cssHeight
-      lastBitmapKey = bitmapKey
-      const scale = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * cssHeight)))
-      const width = Math.max(2, Math.round(vw * scale))
-      const height = Math.max(2, Math.round(cssHeight * scale))
-
-      canvas.width = width
-      canvas.height = height
-      canvas.style.height = `${cssHeight}px`
-
-      const image = ctx.createImageData(width, height)
-      const pixels = image.data
-      const arcByColumn = new Float32Array(width)
-      for (let x = 0; x < width; x++) {
-        const dx = (x + 0.5) / width - 0.5
-        arcByColumn[x] = arcDepth * (1 - 4 * dx * dx)
-      }
-
-      // Deterministic triangular dither avoids banding without animated noise.
-      let seed = 0x9e3779b9 | 0
-      const random = () => {
-        seed ^= seed << 13
-        seed ^= seed >>> 17
-        seed ^= seed << 5
-        return (seed >>> 0) / 4294967296
-      }
-
-      const uScale = cssHeight / viewportHeight / height
-      let offset = 0
-      for (let y = 0; y < height; y++) {
-        const u = CANVAS_TOP_V + (y + 0.5) * uScale
-        for (let x = 0; x < width; x++, offset += 4) {
-          let value = (u - arcByColumn[x]) / V_MAX
-          value = Math.max(0, Math.min(1, value))
-          const lutIndex = Math.min(lutMax, Math.max(0, (value * lutMax + 0.5) | 0)) * 3
-          let red = lut[lutIndex] * 255
-          let green = lut[lutIndex + 1] * 255
-          let blue = lut[lutIndex + 2] * 255
-          if (value > 0.06 && value < 0.985) {
-            const fade = smooth(0.06, 0.11, value) * (1 - smooth(0.95, 0.985, value))
-            red += (random() + random() - 1) * fade
-            green += (random() + random() - 1) * fade
-            blue += (random() + random() - 1) * fade
-          }
-          pixels[offset] = red
-          pixels[offset + 1] = green
-          pixels[offset + 2] = blue
-          pixels[offset + 3] = 255
-        }
-      }
-      ctx.putImageData(image, 0, 0)
-      return cssHeight
-    }
-
-    // Layout only: runs on resize / content changes, never per scroll frame.
-    const layout = () => {
-      const cssHeight = paintBitmap()
-      const wrapTop = wrap.getBoundingClientRect().top + window.scrollY
-      const aboutTop = anchor.getBoundingClientRect().bottom + window.scrollY - wrapTop
-      const top = Math.round(aboutTop - (WHITE_AT_V - CANVAS_TOP_V) * viewportHeight)
-      canvasTopDoc = wrapTop + top
-      canvas.style.top = `${top}px`
-      white.style.top = `${top + cssHeight - 1}px`
-      syncHeaderTone()
-    }
-
-    const syncHeaderTone = () => {
-      const notify = toneCallbackRef.current
-      if (typeof notify !== "function" || !viewportHeight) return
+    const syncHeaderTone = (shift) => {
+      const notify = toneRef.current
+      if (typeof notify !== "function") return
       const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const docY = (window.scrollY || 0) + headerCenter
-      const v = CANVAS_TOP_V + (docY - canvasTopDoc) / viewportHeight - arcDepth * 0.5
-      const normalized = Math.max(0, Math.min(V_MAX, v))
-      const index = Math.min(lutMax, Math.max(0, Math.round((normalized / V_MAX) * lutMax))) * 3
-      const luminance =
-        0.2126 * lut[index] + 0.7152 * lut[index + 1] + 0.0722 * lut[index + 2]
-      const isLight =
-        lastTone === null
-          ? luminance > HEADER_TONE_THRESHOLD
-          : lastTone
-            ? luminance > HEADER_TONE_THRESHOLD - 0.05
-            : luminance > HEADER_TONE_THRESHOLD + 0.05
-      if (isLight !== lastTone) {
-        lastTone = isLight
-        notify(isLight)
+      const vv = headerCenter / viewH + shift
+      const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
+      const lum = 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
+      const light = lum > HEADER_TONE_THRESHOLD
+      if (light !== lastLight) {
+        lastLight = light
+        notify(light)
       }
     }
 
-    const onScroll = () => {
-      if (scrollRaf || disposed) return
-      scrollRaf = requestAnimationFrame(() => {
-        scrollRaf = 0
-        syncHeaderTone()
-      })
+    const computeParams = (sv) => {
+      // Full arc on landscape screens, flatter on narrow ones so it never looks steep.
+      const fit = Math.min(1, Math.max(0.45, window.innerWidth / viewH / 1.6))
+      return {
+        shift: BASE_SHIFT + SPEED * sv,
+        bottomDepth: BEND * fit,
+        topDepth: TOP_BEND * fit,
+      }
     }
 
-    const remeasure = () => {
-      if (resizeRaf || disposed) return
-      resizeRaf = requestAnimationFrame(() => {
-        resizeRaf = 0
-        layout()
-      })
+    const createGlLayer = () => {
+      let gl = null
+      try {
+        gl = canvas.getContext("webgl2", {
+          alpha: false,
+          antialias: false,
+          depth: false,
+          stencil: false,
+          // Safari clears the canvas after each composite; if a scroll frame is composited
+          // before the next draw, the gradient flashes. Keeping the buffer avoids that.
+          preserveDrawingBuffer: true,
+        })
+      } catch {
+        gl = null
+      }
+      if (!gl) return null
+
+      const compile = (type, src) => {
+        const sh = gl.createShader(type)
+        gl.shaderSource(sh, src)
+        gl.compileShader(sh)
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          gl.deleteShader(sh)
+          return null
+        }
+        return sh
+      }
+      const vs = compile(gl.VERTEX_SHADER, VERT_SHADER)
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SHADER)
+      const prog = vs && fs ? gl.createProgram() : null
+      if (!prog) return null
+      gl.attachShader(prog, vs)
+      gl.attachShader(prog, fs)
+      gl.linkProgram(prog)
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
+      gl.useProgram(prog)
+
+      const buf = gl.createBuffer()
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      )
+      const aPos = gl.getAttribLocation(prog, "aPos")
+      gl.enableVertexAttribArray(aPos)
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
+
+      const rgba = new Float32Array(LUT_SIZE * 4)
+      for (let i = 0; i < LUT_SIZE; i++) {
+        rgba[i * 4] = lut[i * 3]
+        rgba[i * 4 + 1] = lut[i * 3 + 1]
+        rgba[i * 4 + 2] = lut[i * 3 + 2]
+        rgba[i * 4 + 3] = 1
+      }
+      const lutTex = gl.createTexture()
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, lutTex)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, rgba)
+
+      const uRes = gl.getUniformLocation(prog, "uRes")
+      const uShift = gl.getUniformLocation(prog, "uShift")
+      const uTopDepth = gl.getUniformLocation(prog, "uTopDepth")
+      const uBottomDepth = gl.getUniformLocation(prog, "uBottomDepth")
+      gl.uniform1i(gl.getUniformLocation(prog, "uLut"), 0)
+
+      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS)
+      const limit = Math.min(dims[0], dims[1], 4096)
+      let W = 0
+      let lastW = 0
+      let lastH = 0
+
+      // 1 canvas pixel == 1 physical pixel, so the dither grain is never resampled/blurred.
+      const resize = (force) => {
+        const vw = window.innerWidth || 1280
+        if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
+        lastW = vw
+        lastH = viewH
+        let dpr = window.devicePixelRatio || 1
+        dpr = Math.min(dpr, Math.sqrt((vw < 768 ? PHONE_MAX_PIXELS : MAX_PIXELS) / (vw * viewH)))
+        const k = Math.min(1, limit / (Math.max(vw, viewH) * dpr))
+        W = Math.max(2, Math.round(vw * dpr * k))
+        const H = Math.max(2, Math.round(viewH * dpr * k))
+        canvas.width = W
+        canvas.height = H
+        gl.viewport(0, 0, W, H)
+        gl.uniform2f(uRes, W, H)
+        return true
+      }
+
+      const onLost = (e) => e.preventDefault()
+      const onRestored = () => {
+        if (!disposed) setEpoch((n) => n + 1)
+      }
+      canvas.addEventListener("webglcontextlost", onLost)
+      canvas.addEventListener("webglcontextrestored", onRestored)
+
+      return {
+        resize,
+        paint(shift, topDepth, bottomDepth) {
+          gl.uniform1f(uShift, shift)
+          gl.uniform1f(uTopDepth, topDepth)
+          gl.uniform1f(uBottomDepth, bottomDepth)
+          gl.drawArrays(gl.TRIANGLES, 0, 6)
+        },
+        destroy() {
+          canvas.removeEventListener("webglcontextlost", onLost)
+          canvas.removeEventListener("webglcontextrestored", onRestored)
+          gl.deleteTexture(lutTex)
+          gl.deleteBuffer(buf)
+          gl.deleteProgram(prog)
+          gl.deleteShader(vs)
+          gl.deleteShader(fs)
+        },
+      }
     }
 
-    layout()
+    // The arc (BEND) is constant while scrolling (TOP_BEND === BEND), so the whole bent gradient
+    // is one static image that only needs to slide. Bake it once into a 2D canvas using the same
+    // maths as the WebGL shader (same LUT, same arc, same dither) and move it with a transform.
+    const BITMAP_MAX_PIXELS = 2.4e6
+    const mountBentBitmap = () => {
+      if (!fallback) return null
+      const own = document.createElement("canvas")
+      const ctx = own.getContext("2d")
+      if (!ctx) return null
+      own.setAttribute("aria-hidden", "true")
+      own.style.cssText = "position:absolute;left:0;top:0;width:100%;display:block;pointer-events:none"
+      fallback.insertBefore(own, fallback.firstChild)
+      fallback.style.background = "none"
 
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", remeasure, { passive: true })
-    window.addEventListener("orientationchange", remeasure, { passive: true })
-    window.addEventListener("load", remeasure, { once: true })
+      let lastVw = 0
+      let lastVh = 0
+      const smooth = (a, b, x) => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+      }
 
-    const observer = new ResizeObserver(remeasure)
-    observer.observe(wrap)
-    if (anchor.parentElement) observer.observe(anchor.parentElement)
+      const update = (force) => {
+        const vw = window.innerWidth || 390
+        if (!force && Math.abs(vw - lastVw) < 2 && Math.abs(viewH - lastVh) < 2) return false
+        lastVw = vw
+        lastVh = viewH
+
+        const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
+        const depth = BEND * fit
+        const rows = V_MAX + depth // gradient rows, in screen heights
+        const hCss = Math.ceil(rows * viewH)
+        const dpr = window.devicePixelRatio || 1
+        const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
+        const W = Math.max(2, Math.round(vw * sc))
+        const H = Math.max(2, Math.round(hCss * sc))
+
+        own.width = W
+        own.height = H
+        own.style.height = `${hCss}px`
+        fallback.style.height = `${hCss}px`
+
+        const img = ctx.createImageData(W, H)
+        const d = img.data
+        const arcT = new Float32Array(W)
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5) / W - 0.5
+          arcT[x] = depth * (1 - 4 * dx * dx)
+        }
+        let seed = 0x9e3779b9 | 0
+        const rnd = () => {
+          seed ^= seed << 13
+          seed ^= seed >>> 17
+          seed ^= seed << 5
+          return (seed >>> 0) / 4294967296
+        }
+        const uScale = hCss / viewH / H
+        const lutMax = LUT_SIZE - 1
+        let o = 0
+        for (let y = 0; y < H; y++) {
+          const u = (y + 0.5) * uScale
+          for (let x = 0; x < W; x++, o += 4) {
+            let vv = (u - arcT[x]) / V_MAX
+            vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
+            const k = ((vv * lutMax + 0.5) | 0) * 3
+            let r = lut[k] * 255
+            let g = lut[k + 1] * 255
+            let b = lut[k + 2] * 255
+            if (vv > 0.06 && vv < 0.985) {
+              const fade = smooth(0.06, 0.11, vv) * (1 - smooth(0.95, 0.985, vv))
+              r += (rnd() + rnd() - 1) * fade
+              g += (rnd() + rnd() - 1) * fade
+              b += (rnd() + rnd() - 1) * fade
+            }
+            d[o] = r
+            d[o + 1] = g
+            d[o + 2] = b
+            d[o + 3] = 255
+          }
+        }
+        ctx.putImageData(img, 0, 0)
+        return true
+      }
+
+      return {
+        update,
+        destroy() {
+          own.remove()
+          fallback.style.background = FALLBACK_GRADIENT
+          fallback.style.height = `${V_MAX * 100}lvh`
+        },
+      }
+    }
+
+    // Scroll-linked on the compositor (Safari 26+, Chrome 115+). The gradient's transform is
+    // bound to the scroll offset by the browser itself, so it can never lag behind or jump
+    // during momentum scrolling, which a JS-written transform cannot guarantee on iOS.
+    const createScrollLayer = () => {
+      if (!fallback || !anchorRef?.current) return null
+      if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
+      if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
+
+      const root = document.scrollingElement || document.documentElement
+      let anim = null
+      let backAnim = null
+      if (backing) backing.style.opacity = "0"
+      let builtAnchor = NaN
+      let builtH = 0
+
+      const yAt = (sv) => (-(BASE_SHIFT + SPEED * sv) * viewH).toFixed(2)
+
+      const build = () => {
+        const el = anchorRef.current
+        if (!el || !viewH) return false
+        const anchorTop = el.getBoundingClientRect().top + window.scrollY
+        const span = viewH * 1.5
+        const startY = anchorTop - viewH
+        const rangeStart = Math.max(0, startY)
+        const svStart = Math.min(1, Math.max(0, (rangeStart - startY) / span))
+        try {
+          const next = fallback.animate(
+            [
+              { transform: `translate3d(0, ${yAt(svStart)}px, 0)` },
+              { transform: `translate3d(0, ${yAt(1)}px, 0)` },
+            ],
+            {
+              timeline: new ScrollTimeline({ source: root, axis: "block" }),
+              rangeStart: CSS.px(rangeStart),
+              rangeEnd: CSS.px(startY + span),
+              fill: "both",
+              easing: "linear",
+            }
+          )
+          // The white backing is switched on by the same compositor-driven timeline, so it can
+          // never lag behind the gradient layer during fast momentum scrolling (a JS-driven
+          // opacity does, and that lag is what showed the dark base for a frame).
+          let nextBack = null
+          if (backing) {
+            try {
+              const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
+              nextBack = backing.animate(
+                [
+                  { opacity: 0, offset: 0 },
+                  { opacity: 1, offset: off(BACKING_SWITCH_AT) },
+                  { opacity: 1, offset: 1 },
+                ],
+                {
+                  timeline: new ScrollTimeline({ source: root, axis: "block" }),
+                  easing: "steps(1, end)",
+                  rangeStart: CSS.px(rangeStart),
+                  rangeEnd: CSS.px(startY + span),
+                  fill: "both",
+                  easing: "linear",
+                }
+              )
+            } catch {
+              nextBack = null
+            }
+          }
+          if (anim) anim.cancel()
+          if (backAnim) backAnim.cancel()
+          anim = next
+          backAnim = nextBack
+        } catch {
+          return false
+        }
+        builtAnchor = anchorTop
+        builtH = viewH
+        return true
+      }
+
+      const bmp = mountBentBitmap()
+      if (!bmp) return null
+      bmp.update(true)
+      if (!build()) {
+        bmp.destroy()
+        return null
+      }
+      canvas.style.display = "none"
+      fallback.style.display = "block"
+
+      // Safari can report document/viewport resize observations while momentum scrolling.
+      // Rebuilding a ScrollTimeline during that motion cancels and replaces its compositor
+      // animation mid-scroll, which can flash the gradient for a frame. Wait until scrollY has
+      // been still for two frames before measuring and rebuilding the timeline.
+      let rebuildRaf = 0
+      const scheduleStableRebuild = () => {
+        if (rebuildRaf) return
+        let previousY = window.scrollY
+        let stillFrames = 0
+        const check = () => {
+          const currentY = window.scrollY
+          if (Math.abs(currentY - previousY) > 0.5) {
+            previousY = currentY
+            stillFrames = 0
+          } else {
+            stillFrames += 1
+          }
+          if (stillFrames < 2) {
+            rebuildRaf = requestAnimationFrame(check)
+            return
+          }
+          rebuildRaf = 0
+          measureView()
+          const el = anchorRef.current
+          if (!el) return
+          const top = el.getBoundingClientRect().top + window.scrollY
+          const redrawn = bmp.update(false)
+          if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
+        }
+        rebuildRaf = requestAnimationFrame(check)
+      }
+
+      const ro = new ResizeObserver(scheduleStableRebuild)
+      ro.observe(document.documentElement)
+
+      return {
+        sync: true,
+        get controlsBacking() { return !!backAnim },
+        resize: () => {
+          scheduleStableRebuild()
+          return false
+        },
+        paint() {}, // the browser moves the layer; JS only keeps the header tone in step
+        destroy() {
+          ro.disconnect()
+          if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
+          if (anim) anim.cancel()
+          if (backAnim) backAnim.cancel()
+          bmp.destroy()
+        },
+      }
+    }
+
+    // No WebGL2: plain CSS gradient (no bend), still scrolls identically.
+    const createFallbackLayer = () => {
+      if (!fallback) return null
+      canvas.style.display = "none"
+      fallback.style.display = "block"
+      const bmp = mountBentBitmap()
+      if (bmp) bmp.update(true)
+      return {
+        resize: () => (bmp ? bmp.update(false) : false),
+        sync: true,
+        paint(shift) {
+          // Snap to whole device pixels: fractional translates make Safari re-rasterise the
+          // big gradient layer while scrolling, which shows up as shimmer/flicker.
+          const dpr = window.devicePixelRatio || 1
+          const y = Math.round(-shift * viewH * dpr) / dpr
+          fallback.style.transform = `translate3d(0, ${y}px, 0)`
+        },
+        destroy() {
+          if (bmp) bmp.destroy()
+        },
+      }
+    }
+
+    const useCssGradient = CSS_GRADIENT_ON_IOS && IS_IOS
+    const layer =
+      (useCssGradient ? createScrollLayer() : null) ||
+      (useCssGradient ? null : createGlLayer()) ||
+      createFallbackLayer()
+    if (!layer) return
+
+    const render = (sv) => {
+      const { shift, bottomDepth, topDepth } = computeParams(sv)
+      layer.paint(shift, topDepth, bottomDepth)
+      // Do not let Framer Motion and WAAPI write the same opacity property. The compositor
+      // timeline owns it when present; otherwise update it alongside the gradient frame.
+      if (backing && !layer.controlsBacking) {
+        backing.style.opacity = sv >= BACKING_SWITCH_AT ? "1" : "0"
+      }
+      syncHeaderTone(shift)
+    }
+
+    layer.resize(true)
+    render(travel.get())
+
+    // One draw per frame, in the same frame as the scroll that caused it. Drawing straight
+    // from every scroll event queues extra GL work on phones and the gradient stutters.
+    let raf = 0
+    const schedule = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        if (!disposed) render(travel.get())
+      })
+    }
+    // The CSS layer is just one transform write, so do it immediately: going through rAF
+    // makes it land a frame behind Safari's compositor-driven scroll, which reads as flicker.
+    const unsubscribe = travel.on("change", () => {
+      if (layer.sync) {
+        if (!disposed) render(travel.get())
+      } else {
+        schedule()
+      }
+    })
+
+    const onResize = () => {
+      measureView()
+      layer.resize(false)
+      render(travel.get())
+    }
+    window.addEventListener("resize", onResize)
 
     return () => {
       disposed = true
-      if (scrollRaf) cancelAnimationFrame(scrollRaf)
-      if (resizeRaf) cancelAnimationFrame(resizeRaf)
-      observer.disconnect()
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", remeasure)
-      window.removeEventListener("orientationchange", remeasure)
-      window.removeEventListener("load", remeasure)
+      if (raf) cancelAnimationFrame(raf)
+      unsubscribe()
+      window.removeEventListener("resize", onResize)
+      layer.destroy()
     }
-  }, [anchorRef])
+  }, [travel, epoch, anchorRef])
 
   return (
-    <div ref={wrapRef} className="relative w-full" style={{ background: "#050505", overflow: "clip" }}>
-      <div data-lvh-probe aria-hidden="true" className="absolute left-0 top-0 w-0 pointer-events-none" style={{ height: "100lvh" }} />
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="absolute left-0 z-0 pointer-events-none"
-        style={{ display: "block", position: "absolute", width: "100%", top: 0, transform: "none", willChange: "auto" }}
-      />
+    <div className="relative w-full">
       <div
-        ref={whiteRef}
+        ref={stageRef}
         aria-hidden="true"
-        className="absolute left-0 z-0 w-full pointer-events-none"
-        style={{ bottom: 0, background: "#fff" }}
-      />
-      <div className="relative z-10">{children}</div>
+        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        style={{
+          height: `calc(100lvh + ${bleed}px)`,
+          isolation: "isolate",
+        }}
+      >
+        <div ref={backingRef} aria-hidden="true" className="absolute inset-0 bg-white" style={{ opacity: 0 }} />
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+        <div
+          ref={fallbackRef}
+          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
+        >
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
+        </div>
+      </div>
+      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
     </div>
   )
 }
@@ -933,7 +1343,7 @@ function AboutPortrait() {
           initial={false}
           animate={{ scale: inView ? 1 : 1.25 }}
           transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
-          className="object-cover w-full h-full grayscale"
+          className="object-cover w-full h-full grayscale will-change-transform"
         />
       </motion.div>
     </div>
@@ -947,35 +1357,10 @@ const FillWord = ({ word, progress, range }) => {
   return <motion.span style={{ opacity }}>{word}</motion.span>
 }
 
-// Safari's compositor can flicker when hundreds of individual word layers receive
-// scroll-linked opacity updates. Keep the progressive fill on other browsers, but
-// render the About copy as normal text in Safari/WebKit for stable native scrolling.
-const isSafariWebKit = () => {
-  if (typeof navigator === "undefined") return false
-  const ua = navigator.userAgent || ""
-  const isAppleWebKit = /AppleWebKit/i.test(ua)
-  const isOtherBrowser = /Chrome|Chromium|CriOS|FxiOS|Edg|OPR|SamsungBrowser|Android/i.test(ua)
-  return isAppleWebKit && !isOtherBrowser
-}
-
-function PlainScrollWords({ blocks }) {
-  return (
-    <div>
-      {blocks.map((block, b) => (
-        <p key={b} className={block.className}>
-          {block.text}
-        </p>
-      ))}
-    </div>
-  )
-}
-
-function AnimatedScrollWords({ blocks }) {
+// Words turn from light grey to black as you scroll, as one sequence across all paragraphs.
+function ScrollWords({ blocks }) {
   const ref = useRef(null)
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start 0.85", "end 0.5"],
-  })
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.5"] })
   const words = blocks.map((b) => b.text.split(" "))
   const total = words.reduce((sum, w) => sum + w.length, 0)
   let index = 0
@@ -988,11 +1373,7 @@ function AnimatedScrollWords({ blocks }) {
             const i = index++
             return (
               <React.Fragment key={w}>
-                <FillWord
-                  word={word}
-                  progress={scrollYProgress}
-                  range={[i / total, (i + 1) / total]}
-                />{" "}
+                <FillWord word={word} progress={scrollYProgress} range={[i / total, (i + 1) / total]} />{" "}
               </React.Fragment>
             )
           })}
@@ -1002,23 +1383,11 @@ function AnimatedScrollWords({ blocks }) {
   )
 }
 
-function ScrollWords({ blocks }) {
-  // Avoid creating hundreds of scroll-bound opacity animations on Safari/WebKit.
-  // The text stays fully legible and scrolls as ordinary, non-composited text.
-  return isSafariWebKit() ? (
-    <PlainScrollWords blocks={blocks} />
-  ) : (
-    <AnimatedScrollWords blocks={blocks} />
-  )
-}
-
 export default function Home() {
   const vp = useContext(ViewportContext)
   const navigate = useNavigate()
   const pageTransition = usePageTransition()
   const pageReady = usePageReady()
-  const reduceMotion = useReducedMotion()
-  const safariWebKit = isSafariWebKit()
 
   const outletCtx = useOutletContext()
   const setHeaderLight = outletCtx?.setHeaderLight || (() => {})
@@ -1134,8 +1503,9 @@ export default function Home() {
     }
   }, [vp.isDesktop, pageReady])
 
+  const [activeExpertise, setActiveExpertise] = useState(null)
   const expertiseRatios = useExpertiseRatios(vp.isMobile)
-  const expertiseCursorRef = useRef(null)
+  const [hoveredExpertise, setHoveredExpertise] = useState(null)
   const cursorX = useMotionValue(0)
   const cursorY = useMotionValue(0)
 
@@ -1163,7 +1533,11 @@ export default function Home() {
     return () => io.disconnect()
   }, [])
   const scrollIndexRef = useRef(null)
+  const lastPointerRef = useRef({ x: -1, y: -1 })
+  const pointerRef = useRef(null)
   const hoverRef = useRef(null)
+  const isDesktopRef = useRef(vp.isDesktop)
+  isDesktopRef.current = vp.isDesktop
 
   const tickerViewportRef = useRef(null)
   const tickerRef = useRef(null)
@@ -1174,7 +1548,7 @@ export default function Home() {
   pageReadyRef.current = pageReady
 
   useEffect(() => {
-    if (reduceMotion || !tickerViewportRef.current || !tickerRef.current) return
+    if (!tickerViewportRef.current || !tickerRef.current) return
 
     tickerEngine.current = createTicker(tickerViewportRef.current, tickerRef.current, {
       ...TICKER_MOTION,
@@ -1187,13 +1561,13 @@ export default function Home() {
       tickerEngine.current?.destroy()
       tickerEngine.current = null
     }
-  }, [vp.isMobile, reduceMotion])
+  }, [vp.isMobile])
 
   useEffect(() => {
-    if (!pageReady || reduceMotion) return
+    if (!pageReady) return
     const id = setTimeout(() => tickerEngine.current?.start(), TICKER_START_DELAY)
     return () => clearTimeout(id)
-  }, [pageReady, reduceMotion])
+  }, [pageReady])
 
   useEffect(() => {
     const wrap = tickerWrapRef.current
@@ -1208,7 +1582,6 @@ export default function Home() {
     if (!engine || !track || !viewport) return
 
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    if (reduce) return
     const touch = vp.isMobile || !!window.matchMedia?.("(pointer: coarse)").matches
     const emphasis = vp.isMobile
     const fx = !reduce
@@ -1452,51 +1825,74 @@ export default function Home() {
   }, [vp.isMobile])
 
   useEffect(() => {
-    // Safari gets a static expertise list; avoid scroll-driven focus updates.
-    if (!vp.isDesktop || safariWebKit) return
-    const rows = expertiseRefs.current.filter(Boolean)
-    if (!rows.length) return
+    let frame = null
+    let rowOffsets = []
 
-    const setFocus = (activeIndex) => {
-      rows.forEach((row, i) => {
-        row.setAttribute("data-focus", activeIndex === null ? "idle" : i === activeIndex ? "active" : "dim")
-      })
-    }
-    const applyFocus = () => {
-      const active = hoverRef.current !== null ? hoverRef.current : scrollIndexRef.current
-      setFocus(active)
-      expertiseCursorRef.current?.setHovered(hoverRef.current)
+    const measure = () => {
+      rowOffsets = expertiseRefs.current.map((node) =>
+        node ? node.getBoundingClientRect().top + window.scrollY : 0
+      )
     }
 
-    // One narrow observer band replaces scroll-frame geometry reads.
-    const intersecting = new Set()
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        const index = rows.indexOf(entry.target)
-        if (index < 0) return
-        if (entry.isIntersecting) intersecting.add(index)
-        else intersecting.delete(index)
-      })
-      const candidates = Array.from(intersecting).sort((a, b) => a - b)
-      scrollIndexRef.current = candidates.length ? candidates[candidates.length - 1] : null
-      applyFocus()
-    }, { threshold: 0, rootMargin: "-69% 0px -30% 0px" })
+    const update = () => {
+      frame = null
+      if (!isDesktopRef.current) return
+      const rows = expertiseRefs.current
+      if (!rows.some(Boolean)) return
 
-    rows.forEach((row) => observer.observe(row))
+      const mid = window.scrollY + (window.innerHeight || 800) * 0.7
+      let idx = null
+
+      rowOffsets.forEach((top, i) => {
+        if (top <= mid) idx = i
+      })
+
+      scrollIndexRef.current = idx
+
+      let under = null
+      const p = pointerRef.current
+      if (isDesktopRef.current && p) {
+        rows.forEach((node, i) => {
+          if (!node) return
+          const r = node.getBoundingClientRect()
+          if (p.y >= r.top && p.y < r.bottom && p.x >= r.left && p.x <= r.right) under = i
+        })
+      }
+      if (under !== hoverRef.current) {
+        hoverRef.current = under
+        setHoveredExpertise(under)
+      }
+      setActiveExpertise(under !== null ? under : idx)
+    }
+    const onScroll = () => {
+      if (frame === null) frame = requestAnimationFrame(update)
+    }
+
+    measure()
+    update()
+    const ro = new ResizeObserver(() => {
+      measure()
+      if (frame === null) frame = requestAnimationFrame(update)
+    })
+    ro.observe(document.documentElement)
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", measure)
+    window.addEventListener("resize", onScroll)
     return () => {
-      observer.disconnect()
-      rows.forEach((row) => row.setAttribute("data-focus", "idle"))
+      if (frame !== null) cancelAnimationFrame(frame)
+      ro.disconnect()
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", measure)
+      window.removeEventListener("resize", onScroll)
     }
-  }, [vp.isDesktop])
+  }, [])
 
   useEffect(() => {
-    // Mobile/tablet artwork is rendered statically in each row for reliable visibility.
-    // Keep scroll-linked GSAP image updates desktop-only.
-    if (!vp.isDesktop) return
+    if (vp.isDesktop) return
 
     hoverRef.current = null
-    expertiseCursorRef.current?.setHovered(null)
-    scrollIndexRef.current = null
+    setHoveredExpertise(null)
+    setActiveExpertise(null)
 
     const rows = expertiseRefs.current
     const imgs = EXPERTISE_DATA.map((_, i) => rows[i]?.querySelector("[data-exp-img]") || null)
@@ -1507,7 +1903,7 @@ export default function Home() {
 
     const allTexts = texts.flat()
     const dimOf = (el) => (el.dataset.expDim === "title" ? EXP_DIM_TITLE : EXP_DIM_COPY)
-    const reduce = reduceMotion
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     const origin = vp.isMobile ? "100% 100%" : "50% 50%"
 
     imgs.forEach((img, i) => {
@@ -1519,11 +1915,12 @@ export default function Home() {
         rotation: d.tilt + TILT_ENTER,
         y: 12,
         transformOrigin: origin,
+        force3D: true,
       })
     })
-    if (allTexts.length) gsap.set(allTexts, { opacity: (_, el) => dimOf(el) })
+    if (allTexts.length) gsap.set(allTexts, { opacity: (_, el) => dimOf(el), force3D: true })
     toolsLists.forEach((tools) => {
-      if (tools) gsap.set(tools, { opacity: EXP_DIM_TOOLS })
+      if (tools) gsap.set(tools, { opacity: EXP_DIM_TOOLS, force3D: true })
     })
 
     let rowTops = []
@@ -1623,7 +2020,7 @@ export default function Home() {
       gsap.set([...allTexts, ...toolsLists.filter(Boolean)], { clearProps: "opacity,transform" })
       rows.forEach((r) => r?.setAttribute("data-focus", "idle"))
     }
-  }, [vp.isDesktop, vp.isMobile, reduceMotion])
+  }, [vp.isDesktop, vp.isMobile])
 
   const handleProjectClickRef = useRef(null)
   const handleProjectClick = (projectName) => {
@@ -1665,7 +2062,7 @@ export default function Home() {
                 as="h1"
                 mode="lines"
                 linesFrom="md"
-                active={reduceMotion || pageReady}
+                active={pageReady}
                 delay={0.1}
                 stagger={0.08}
                 className="H2 hero-title ![font-family:var(--font-body)] rwd-balance max-md:![text-wrap:pretty] max-md:!text-[40px] max-md:!leading-[1.1] sm:max-md:portrait:text-left sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-white m-0 p-0"
@@ -1676,7 +2073,7 @@ export default function Home() {
               <MaskRevealText
                 as="div"
                 mode="words"
-                active={reduceMotion || pageReady}
+                active={pageReady}
                 delay={0.25}
                 stagger={0.03}
                 className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end lg:max-[1599px]:hidden"
@@ -1686,7 +2083,7 @@ export default function Home() {
               <MaskRevealText
                 as="div"
                 mode="words"
-                active={reduceMotion || pageReady}
+                active={pageReady}
                 delay={0.25}
                 stagger={0.03}
                 className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end hidden lg:max-[1599px]:block"
@@ -1698,7 +2095,7 @@ export default function Home() {
             <div className="flex flex-col items-start gap-1 w-full m-0 -translate-y-[12px] md:-translate-y-[16px] md:flex-row md:justify-between md:items-center md:gap-0">
               <MaskRevealText
                 mode="words"
-                active={reduceMotion || pageReady}
+                active={pageReady}
                 delay={0.4}
                 className="Nav sm:max-md:portrait:!text-[22px] uppercase !text-[var(--text-dark-muted)]"
               >
@@ -1708,7 +2105,7 @@ export default function Home() {
               <div className="hidden md:block lg:w-[var(--hero-copy-w,300px)] lg:shrink-0">
                 <MaskRevealText
                   mode="words"
-                  active={reduceMotion || pageReady}
+                  active={pageReady}
                   delay={0.45}
                   className="Nav sm:max-md:portrait:!text-[22px] uppercase !text-[var(--text-dark-muted)] text-right lg:text-left"
                 >
@@ -1721,7 +2118,7 @@ export default function Home() {
 
         <div
           ref={tickerWrapRef}
-          className="relative z-20 flex-shrink-0 w-full pb-[20px] max-md:pb-[var(--page-pad-y)] m-0 overflow-x-clip overflow-y-visible"
+          className="relative z-20 flex-shrink-0 w-full pb-[20px] max-md:pb-[var(--page-pad-y)] m-0 overflow-x-clip overflow-y-visible will-change-transform"
         >
           <div
             ref={tickerViewportRef}
@@ -1760,13 +2157,14 @@ export default function Home() {
 
       <style>{`
         .ticker-zoom-group { transform-origin: 50% var(--oy, 50%); }
-        [data-near="true"] .ticker-zoom-group { transform: translateZ(0); }
+        [data-near="true"] .ticker-zoom-group { transform: translateZ(0); will-change: transform; }
         [data-zooming="true"] [data-near="true"] .ticker-zoom-group {
           transform: perspective(var(--zoom-persp, 1400px)) translate3d(var(--dx, 0px), 0, 0) rotateY(var(--tilt, 0deg)) scale(var(--zs, 1));
           will-change: transform;
         }
         [data-emphasis="true"] [data-near="true"] .ticker-zoom-group {
           transform: scale(calc(1 - (${TICKER_MOBILE.restDip} + ${TICKER_MOBILE.flickDip} * var(--amt, 0)) * (1 - var(--act, 1))));
+          will-change: transform;
         }
         [data-emphasis="true"][data-zooming="true"] [data-near="true"] .ticker-zoom-group {
           transform: perspective(var(--zoom-persp, 1400px)) translate3d(var(--dx, 0px), 0, 0) rotateY(var(--tilt, 0deg)) scale(calc(var(--zs, 1) * (1 - (${TICKER_MOBILE.restDip} + ${TICKER_MOBILE.flickDip} * var(--amt, 0)) * (1 - var(--act, 1)))));
@@ -1781,9 +2179,6 @@ export default function Home() {
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
         #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
-        @media (prefers-reduced-motion: reduce) {
-          #expertise *, #work .ticker-caption, #work .ticker-zoom-group { animation: none !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-        }
       `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
         <div className="pt-[44px] md:pt-[200px]">
@@ -1794,12 +2189,7 @@ export default function Home() {
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111]"
-          style={{
-            // Let the sunrise remain visible behind the top of About, then blend
-            // continuously into the section's solid white surface.
-            background: ABOUT_FADE,
-          }}
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] max-lg:bg-[linear-gradient(to_bottom,rgba(255,255,255,0),#fff_45lvh)]"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
@@ -1830,100 +2220,107 @@ export default function Home() {
                 id="expertise"
                 className="flex flex-col w-full mt-[144px]"
                 onPointerMove={vp.isDesktop ? (e) => {
+                  pointerRef.current = { x: e.clientX, y: e.clientY }
                   cursorX.set(e.clientX)
                   cursorY.set(e.clientY)
                 } : undefined}
+                onPointerLeave={() => { pointerRef.current = null }}
               >
-                <motion.h2
-                  initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-                  whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                <motion.p
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.8, ease: SMOOTH_SLIDE_EASE }}
                   className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] nav-title mb-[68px] !normal-case text-[#111]"
                 >
                   Expertise
-                </motion.h2>
+                </motion.p>
 
                 {vp.isDesktop && (
                   <ExpertiseCursorImage
-                    ref={expertiseCursorRef}
                     x={cursorX}
                     y={cursorY}
+                    hoveredIndex={hoveredExpertise}
                     ratios={expertiseRatios}
                   />
                 )}
 
                 <motion.ul
-                  variants={safariWebKit ? undefined : listContainerVariants}
-                  initial={safariWebKit || reduceMotion ? false : "hidden"}
-                  whileInView={safariWebKit || reduceMotion ? undefined : "show"}
+                  variants={listContainerVariants}
+                  initial="hidden"
+                  whileInView="show"
                   viewport={{ once: true, amount: 0.1, margin: "0px 0px -25% 0px" }}
                   onMouseLeave={() => {
                     hoverRef.current = null
-                    expertiseCursorRef.current?.setHovered(null)
-                    expertiseRefs.current.forEach((row, i) => row?.setAttribute("data-focus", scrollIndexRef.current === null ? "idle" : i === scrollIndexRef.current ? "active" : "dim"))
+                    setHoveredExpertise(null)
+                    setActiveExpertise(scrollIndexRef.current)
                   }}
                   className="flex flex-col m-0 p-0 list-none w-full"
                 >
                   {EXPERTISE_DATA.map((item, index) => {
+                    const isActive = activeExpertise === index
+                    const isDimmed = activeExpertise !== null && !isActive
+
                     return (
                       <motion.li
                         key={item.title}
                         ref={(el) => {
                           expertiseRefs.current[index] = el
                         }}
-                        variants={safariWebKit ? undefined : listRowVariants}
-                        data-focus="idle"
-                        tabIndex={vp.isDesktop ? 0 : undefined}
-                        onPointerEnter={vp.isDesktop ? (e) => {
-                          if (e.pointerType !== "mouse") return
-                          hoverRef.current = index
-                          expertiseCursorRef.current?.setHovered(index)
-                          expertiseRefs.current.forEach((row, i) => row?.setAttribute("data-focus", i === index ? "active" : "dim"))
-                        } : undefined}
-                        onFocus={vp.isDesktop ? () => {
-                          hoverRef.current = index
-                          expertiseCursorRef.current?.setHovered(index)
-                          expertiseRefs.current.forEach((row, i) => row?.setAttribute("data-focus", i === index ? "active" : "dim"))
-                        } : undefined}
-                        onBlur={vp.isDesktop ? () => {
-                          hoverRef.current = null
-                          expertiseCursorRef.current?.setHovered(null)
-                          expertiseRefs.current.forEach((row, i) => row?.setAttribute("data-focus", scrollIndexRef.current === null ? "idle" : i === scrollIndexRef.current ? "active" : "dim"))
-                        } : undefined}
+                        variants={listRowVariants}
+                        data-focus={isActive ? "active" : isDimmed ? "dim" : "idle"}
+                        onMouseMove={
+                          vp.isDesktop
+                            ? (e) => {
+                                cursorX.set(e.clientX)
+                                cursorY.set(e.clientY)
+                                const last = lastPointerRef.current
+                                if (e.clientX === last.x && e.clientY === last.y) return
+                                lastPointerRef.current = { x: e.clientX, y: e.clientY }
+                                hoverRef.current = index
+                                setActiveExpertise(index)
+                                setHoveredExpertise(index)
+                              }
+                            : undefined
+                        }
                         className="flex flex-col w-full m-0"
                       >
                         <motion.div
-                          variants={safariWebKit ? undefined : listDividerVariants}
+                          variants={listDividerVariants}
                           style={{ backgroundColor: SITE_DIVIDER }}
                           className="w-full h-[1px] origin-left"
                         />
 
                         <motion.div
-                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] relative items-start"
+                          initial={false}
+                          animate={{
+                            x: vp.isDesktop && isActive ? EXPERTISE_SHIFT : 0,
+                          }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 120,
+                            damping: 24,
+                            mass: 1,
+                          }}
+                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] will-change-transform relative items-start"
                         >
                             <motion.div
                               data-exp-text
                               data-exp-dim="title"
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TITLE : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className=""
+                              className="will-change-[opacity]"
                             >
-                              {safariWebKit ? (
-                                <h3 className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}>
-                                  {item.title}
-                                </h3>
-                              ) : (
-                                <MaskRevealText
-                                  as="h3"
-                                  mode="words"
-                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                  delay={0.05}
-                                  stagger={0.04}
-                                  className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
-                                >
-                                  {item.title}
-                                </MaskRevealText>
-                              )}
+                              <MaskRevealText
+                                as="h3"
+                                mode="words"
+                                active={pageReady && expertiseSeen.has(index)}
+                                delay={0.05}
+                                stagger={0.04}
+                                className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
+                              >
+                                {item.title}
+                              </MaskRevealText>
                             </motion.div>
 
                           <div
@@ -1934,49 +2331,39 @@ export default function Home() {
                             <motion.div
                               data-exp-text
                               data-exp-dim="copy"
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_COPY : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className=""
+                              className="will-change-[opacity]"
                             >
-                              {safariWebKit ? (
-                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]">
-                                  {glueLastWords(item.description)}
-                                </p>
-                              ) : (
-                                <MaskRevealText
-                                  as="p"
-                                  mode="words"
-                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                  delay={0.15}
-                                  stagger={0.015}
-                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
-                                >
-                                  {glueLastWords(item.description)}
-                                </MaskRevealText>
-                              )}
+                              <MaskRevealText
+                                as="p"
+                                mode="words"
+                                active={pageReady && expertiseSeen.has(index)}
+                                delay={0.15}
+                                stagger={0.015}
+                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
+                              >
+                                {glueLastWords(item.description)}
+                              </MaskRevealText>
                             </motion.div>
 
                             <motion.div
                               data-exp-tools
+                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TOOLS : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               style={{ color: "#6e6e73" }}
-                              className="mt-[10px]"
+                              className="mt-[10px] will-change-[opacity]"
                             >
-                              {safariWebKit ? (
-                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0">
-                                  {item.tools.join(", ")}
-                                </p>
-                              ) : (
-                                <MaskRevealText
-                                  as="p"
-                                  mode="words"
-                                  active={reduceMotion || (pageReady && expertiseSeen.has(index))}
-                                  delay={0.3}
-                                  stagger={0.02}
-                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
-                                >
-                                  {item.tools.join(", ")}
-                                </MaskRevealText>
-                              )}
+                              <MaskRevealText
+                                as="p"
+                                mode="words"
+                                active={pageReady && expertiseSeen.has(index)}
+                                delay={0.3}
+                                stagger={0.02}
+                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
+                              >
+                                {item.tools.join(", ")}
+                              </MaskRevealText>
                             </motion.div>
                           </div>
 
@@ -1996,10 +2383,10 @@ export default function Home() {
                                   alt=""
                                   aria-hidden="true"
                                   draggable={false}
-                                  loading="eager"
+                                  loading="lazy"
                                   decoding="async"
-                                  style={{ width: size.w, height: size.h, opacity: 1, visibility: "visible", marginRight: -nudge.x, marginBottom: nudge.y }}
-                                  className="shrink-0 object-contain pointer-events-none select-none"
+                                  style={{ width: size.w, height: size.h, opacity: 0, marginRight: -nudge.x, marginBottom: nudge.y }}
+                                  className="shrink-0 object-contain pointer-events-none select-none will-change-[transform,opacity]"
                                 />
                               </div>
                             )
@@ -2011,7 +2398,7 @@ export default function Home() {
 
                   <motion.li
                     aria-hidden="true"
-                    variants={safariWebKit ? undefined : listDividerVariants}
+                    variants={listDividerVariants}
                     style={{ backgroundColor: SITE_DIVIDER }}
                     className="w-full h-[1px] origin-left list-none"
                   />
