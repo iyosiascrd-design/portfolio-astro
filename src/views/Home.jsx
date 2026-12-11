@@ -952,6 +952,77 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
+    // Scroll-linked on the compositor (Safari 26+, Chrome 115+). The gradient's transform is
+    // bound to the scroll offset by the browser itself, so it can never lag behind or jump
+    // during momentum scrolling, which a JS-written transform cannot guarantee on iOS.
+    const createScrollLayer = () => {
+      if (!fallback || !anchorRef?.current) return null
+      if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
+      if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
+
+      const root = document.scrollingElement || document.documentElement
+      let anim = null
+      let builtAnchor = NaN
+      let builtH = 0
+
+      const yAt = (sv) => (-(BASE_SHIFT + SPEED * sv) * viewH).toFixed(2)
+
+      const build = () => {
+        const el = anchorRef.current
+        if (!el || !viewH) return false
+        const anchorTop = el.getBoundingClientRect().top + window.scrollY
+        const span = viewH * 1.5
+        const startY = anchorTop - viewH
+        const rangeStart = Math.max(0, startY)
+        const svStart = Math.min(1, Math.max(0, (rangeStart - startY) / span))
+        try {
+          const next = fallback.animate(
+            [
+              { transform: `translate3d(0, ${yAt(svStart)}px, 0)` },
+              { transform: `translate3d(0, ${yAt(1)}px, 0)` },
+            ],
+            {
+              timeline: new ScrollTimeline({ source: root, axis: "block" }),
+              rangeStart: CSS.px(rangeStart),
+              rangeEnd: CSS.px(startY + span),
+              fill: "both",
+              easing: "linear",
+            }
+          )
+          if (anim) anim.cancel()
+          anim = next
+        } catch {
+          return false
+        }
+        builtAnchor = anchorTop
+        builtH = viewH
+        return true
+      }
+
+      if (!build()) return null
+      canvas.style.display = "none"
+      fallback.style.display = "block"
+
+      // Layout can shift after images load: rebuild only if the anchor or height really moved.
+      const ro = new ResizeObserver(() => {
+        const el = anchorRef.current
+        if (!el) return
+        const top = el.getBoundingClientRect().top + window.scrollY
+        if (Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
+      })
+      ro.observe(document.documentElement)
+
+      return {
+        sync: true,
+        resize: () => false,
+        paint() {}, // the browser moves the layer; JS only keeps the header tone in step
+        destroy() {
+          ro.disconnect()
+          if (anim) anim.cancel()
+        },
+      }
+    }
+
     // No WebGL2: plain CSS gradient (no bend), still scrolls identically.
     const createFallbackLayer = () => {
       if (!fallback) return null
@@ -971,7 +1042,11 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    const layer = (CSS_GRADIENT_ON_IOS && IS_IOS ? null : createGlLayer()) || createFallbackLayer()
+    const useCssGradient = CSS_GRADIENT_ON_IOS && IS_IOS
+    const layer =
+      (useCssGradient ? createScrollLayer() : null) ||
+      (useCssGradient ? null : createGlLayer()) ||
+      createFallbackLayer()
     if (!layer) return
 
     const render = (sv) => {
@@ -1017,7 +1092,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       window.removeEventListener("resize", onResize)
       layer.destroy()
     }
-  }, [travel, epoch])
+  }, [travel, epoch, anchorRef])
 
   return (
     <div className="relative w-full">
