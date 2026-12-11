@@ -1231,7 +1231,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-fuchsia-500"
         style={{
           height: `calc(100lvh + ${bleed}px)`,
           isolation: "isolate",
