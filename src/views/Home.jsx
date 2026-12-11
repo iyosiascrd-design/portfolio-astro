@@ -602,10 +602,26 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
-const BASE_SHIFT = -1.0
-const SPEED = 2.65
-const BEND = 0.16
-const TOP_BEND = BEND
+// ---------------------------------------------------------------------------
+// Sunrise transition
+//
+// One pre-rendered, dithered gradient bitmap sits on a single GPU layer inside
+// a sticky stage. Scrolling only moves that layer with a transform. Nothing is
+// redrawn while the page scrolls, which is what removes the flicker:
+//   - no WebGL / canvas redraw per frame
+//   - no layout or paint work in the scroll path
+//   - the bitmap is rebuilt only when the width or aspect really changes
+//     (iOS toolbar show/hide is ignored because the stage is sized in lvh)
+//   - where supported, a CSS scroll-driven animation moves the layer on the
+//     compositor thread, so it stays locked to the scroll position even if the
+//     main thread is busy. Elsewhere a passive scroll handler writes a single
+//     pixel-snapped translate3d.
+// ---------------------------------------------------------------------------
+const BASE_SHIFT = -1.0 // gradient offset (in viewports) at progress 0
+const SPEED = 2.65 // viewports the gradient travels over the whole transition
+const BEND = 0.16 // how much the colour bands bow toward the edges
+const SCROLL_SPAN = 1.5 // viewports of scroll the transition lasts
+const V_MAX = 1.6 // gradient height in viewports
 const STOPS = [
   [0.0, 5, 5, 5], [0.56, 5, 5, 5], [0.64, 8, 6, 5], [0.72, 17, 8, 4], [0.81, 48, 17, 5],
   [0.86, 92, 29, 8], [0.91, 140, 42, 12], [0.97, 205, 82, 34],
@@ -613,19 +629,22 @@ const STOPS = [
   [1.2, 245, 176, 74], [1.26, 248, 210, 146], [1.32, 252, 234, 207],
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
-const V_MAX = 1.6
-const BACKING_SWITCH_AT = 0.55
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
-const MAX_PIXELS = 6e6
-const CSS_GRADIENT_ON_IOS = true
-const USE_VIEW_TIMELINE = false
+const BITMAP_MAX_PIXELS = 2.4e6
+const NOISE_SIZE = 1 << 18
+const IOS_BLEED = 160 // px the stage extends below the viewport on iOS
+const SCROLL_TIMELINE_ON_IOS = false // flip on once verified on a real iPhone
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-const PHONE_MAX_PIXELS = 2.2e6
 
-function buildLut() {
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+
+// Smooth colour ramp (OKLab, monotone cubic) sampled into a lookup table.
+let lutCache = null
+function getLut() {
+  if (lutCache) return lutCache
   const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
   const labs = STOPS.map(([, R8, G8, B8]) => {
@@ -659,7 +678,7 @@ function buildLut() {
     let s = 0
     while (s < n - 2 && v > x[s + 1]) s++
     const h = x[s + 1] - x[s]
-    const u = Math.min(1, Math.max(0, (v - x[s]) / h))
+    const u = clamp01((v - x[s]) / h)
     const u2 = u * u
     const u3 = u2 * u
     const [L, A, B] = [0, 1, 2].map(
@@ -677,8 +696,9 @@ function buildLut() {
       -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q,
       -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q,
     ]
-    for (let c = 0; c < 3; c++) raw[i * 3 + c] = toSrgb(Math.min(1, Math.max(0, rgb[c])))
+    for (let c = 0; c < 3; c++) raw[i * 3 + c] = toSrgb(clamp01(rgb[c]))
   }
+  // Light box blur so the stops melt together.
   let src = raw
   const R = 40
   for (let pass = 0; pass < 3; pass++) {
@@ -695,643 +715,289 @@ function buildLut() {
     }
     src = dst
   }
-  return src
+  lutCache = src
+  return lutCache
 }
 
-const VERT_SHADER = `#version 300 es
-in vec2 aPos;
-void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+// Triangular noise (+-1 level) used to dither the 8-bit gradient, plus how
+// strongly to apply it at each point of the ramp (none at the flat ends).
+let noiseCache = null
+function getNoise() {
+  if (noiseCache) return noiseCache
+  const table = new Float32Array(NOISE_SIZE)
+  let seed = 0x9e3779b9 | 0
+  const rnd = () => {
+    seed ^= seed << 13
+    seed ^= seed >>> 17
+    seed ^= seed << 5
+    return (seed >>> 0) / 4294967296
+  }
+  for (let i = 0; i < NOISE_SIZE; i++) table[i] = rnd() + rnd() - 1
+  const smooth = (a, b, v) => {
+    const t = clamp01((v - a) / (b - a))
+    return t * t * (3 - 2 * t)
+  }
+  const fade = new Float32Array(LUT_SIZE)
+  for (let k = 0; k < LUT_SIZE; k++) {
+    const vv = k / (LUT_SIZE - 1)
+    fade[k] = smooth(0.06, 0.11, vv) * (1 - smooth(0.95, 0.985, vv))
+  }
+  noiseCache = { table, fade }
+  return noiseCache
+}
+
+const SUNRISE_CSS = `
+.sunrise-stage { height: calc(100vh + var(--sr-bleed, 0px)); isolation: isolate; contain: layout paint style; }
+.sunrise-body { margin-top: calc(-100vh - var(--sr-bleed, 0px)); }
+.sunrise-plane {
+  position: absolute; left: 0; top: 0; width: 100%;
+  transform: translate3d(0, 100vh, 0);
+  will-change: transform;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+.sunrise-canvas { display: block; width: 100%; }
+.sunrise-fill { position: absolute; left: 0; top: calc(100% - 2px); width: 100%; height: 150vh; background: #fff; }
+@supports (height: 100lvh) {
+  .sunrise-stage { height: calc(100lvh + var(--sr-bleed, 0px)); }
+  .sunrise-body { margin-top: calc(-100lvh - var(--sr-bleed, 0px)); }
+  .sunrise-fill { height: 150lvh; }
+}
+@keyframes sunrise-rise {
+  from { transform: translate3d(0, var(--sr-y0, 100vh), 0); }
+  to { transform: translate3d(0, var(--sr-y1, -165vh), 0); }
+}
+@supports (animation-timeline: scroll()) {
+  .sunrise-plane[data-timeline="css"] {
+    animation-name: sunrise-rise;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(root block);
+    animation-range: var(--sr-start, 0px) var(--sr-end, 1px);
+  }
+}
 `
-
-const FRAG_SHADER = `#version 300 es
-precision highp float;
-uniform sampler2D uLut;
-uniform vec2 uRes;
-uniform float uShift;
-uniform float uTopDepth;
-uniform float uBottomDepth;
-out vec4 outColor;
-
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-void main() {
-  float nx = gl_FragCoord.x / uRes.x;
-  float t = 1.0 - gl_FragCoord.y / uRes.y;
-  float dx = nx - 0.5;
-  float arc = 1.0 - 4.0 * dx * dx;
-  float vb = t + uShift;
-
-  float w = clamp((1.0 - vb) / 0.6, 0.0, 1.0);
-  float m = w * w * (3.0 - 2.0 * w);
-  float depth = mix(uBottomDepth, uTopDepth, m);
-
-  float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
-  vec3 col = texture(uLut, vec2((vv * 2047.0 + 0.5) / 2048.0, 0.5)).rgb;
-
-  vec2 p = gl_FragCoord.xy;
-  vec3 n = vec3(
-    hash12(p) + hash12(p + vec2(19.7, 43.1)),
-    hash12(p + vec2(71.3, 11.9)) + hash12(p + vec2(5.1, 97.7)),
-    hash12(p + vec2(53.9, 29.3)) + hash12(p + vec2(83.3, 61.7))
-  ) - 1.0;
-  float fade = smoothstep(0.06, 0.11, vv) * (1.0 - smoothstep(0.95, 0.985, vv));
-  col += (n / 255.0) * fade;
-
-  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-}
-`
-
-const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
-  (s) => `rgb(${s[1]},${s[2]},${s[3]}) ${((s[0] / V_MAX) * 100).toFixed(2)}%`
-).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
-  const [mounted, setMounted] = useState(false)
-  useLayoutEffect(() => { setMounted(true) }, [])
-  const isIos = mounted && IS_IOS
-  const bleed = CSS_GRADIENT_ON_IOS && isIos ? 160 : 0
+  const rootRef = useRef(null)
   const stageRef = useRef(null)
+  const planeRef = useRef(null)
   const canvasRef = useRef(null)
-  const fallbackRef = useRef(null)
-  const backingRef = useRef(null)
   const toneRef = useRef(onHeaderTone)
   toneRef.current = onHeaderTone
-  const [epoch, setEpoch] = useState(0)
-  const { scrollY } = useScroll()
-  const travel = useMotionValue(0)
 
-  useEffect(() => {
-    if (!mounted) return
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const stage = stageRef.current
+    const plane = planeRef.current
+    const canvas = canvasRef.current
+    if (!root || !stage || !plane || !canvas) return
+
+    const bleed = IS_IOS ? IOS_BLEED : 0
+    root.style.setProperty("--sr-bleed", `${bleed}px`)
+
+    const useCssTimeline =
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("animation-timeline: scroll()") &&
+      (!IS_IOS || SCROLL_TIMELINE_ON_IOS)
+    plane.dataset.timeline = useCssTimeline ? "css" : "js"
+
+    const lut = getLut()
+    const lutScale = (LUT_SIZE - 1) / V_MAX
+    const lum = (k) => 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
+    let toneStep = LUT_SIZE
+    for (let k = 0; k < LUT_SIZE; k++) {
+      if (lum(k) > HEADER_TONE_THRESHOLD) {
+        toneStep = k
+        break
+      }
+    }
+
+    let disposed = false
+    let viewH = 0
+    let vw = 0
     let anchorTop = 0
-    let vh = 0
+    let toneP = Infinity
+    let lastLight = null
+    let lastP = -1
+    let lastSig = ""
+    let paintedKey = ""
+    let timer = 0
 
     const measure = () => {
-      const el = anchorRef?.current
-      vh = (stageRef.current?.clientHeight || 0) - bleed
-      if (vh <= 0) vh = window.innerHeight || 800
-      if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
-    }
-    const update = (y) => {
-      if (!vh) return
-      const progress = (vh - (anchorTop - y)) / (vh * 1.5)
-      travel.set(Math.max(0, Math.min(1, progress)))
-    }
-    const remeasure = () => {
-      measure()
-      update(window.scrollY)
-    }
-
-    let timer = 0
-    let lastW = window.innerWidth
-    const scheduleRemeasure = () => {
-      clearTimeout(timer)
-      timer = setTimeout(remeasure, 120)
-    }
-    const onResize = () => {
-      if (isIos && window.innerWidth === lastW) return
-      lastW = window.innerWidth
-      scheduleRemeasure()
-    }
-
-    remeasure()
-    const unsubscribe = scrollY.on("change", update)
-    const ro = new ResizeObserver(scheduleRemeasure)
-    ro.observe(document.documentElement)
-    window.addEventListener("resize", onResize)
-    window.addEventListener("load", remeasure)
-    return () => {
-      clearTimeout(timer)
-      unsubscribe()
-      ro.disconnect()
-      window.removeEventListener("resize", onResize)
-      window.removeEventListener("load", remeasure)
-    }
-  }, [anchorRef, scrollY, travel, mounted, isIos, bleed])
-
-  useEffect(() => {
-    if (!mounted) return
-    const stage = stageRef.current
-    const canvas = canvasRef.current
-    const fallback = fallbackRef.current
-    const backing = backingRef.current
-    if (!stage || !canvas) return
-
-    const lut = buildLut()
-    const lutScale = (LUT_SIZE - 1) / V_MAX
-    let disposed = false
-    let lastLight = null
-    let viewH = 0
-
-    const measureView = () => {
       viewH = stage.clientHeight - bleed
       if (viewH <= 0) viewH = window.innerHeight || 800
+      vw = stage.clientWidth || window.innerWidth || 390
+      const anchor = anchorRef?.current
+      anchorTop = anchor ? anchor.getBoundingClientRect().top + window.scrollY : 0
     }
-    measureView()
 
-    const syncHeaderTone = (shift) => {
+    const progressAt = (y) => clamp01((viewH - (anchorTop - y)) / (viewH * SCROLL_SPAN))
+    const yFor = (p) => -(BASE_SHIFT + SPEED * p) * viewH
+
+    // Scroll progress at which the header background turns light.
+    const computeTone = () => {
+      if (toneStep >= LUT_SIZE) {
+        toneP = Infinity
+        return
+      }
+      if (toneStep === 0) {
+        toneP = -Infinity
+        return
+      }
+      const headerCenter = window.innerWidth < 768 ? 36 : 47
+      const shift = toneStep / lutScale - headerCenter / viewH
+      toneP = (shift - BASE_SHIFT) / SPEED
+    }
+
+    const syncTone = (p) => {
       const notify = toneRef.current
       if (typeof notify !== "function") return
-      const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const vv = headerCenter / viewH + shift
-      const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
-      const lum = 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
-      const light = lum > HEADER_TONE_THRESHOLD
+      const light = p >= toneP
       if (light !== lastLight) {
         lastLight = light
         notify(light)
       }
     }
 
-    const computeParams = (sv) => {
-      const fit = Math.min(1, Math.max(0.45, window.innerWidth / viewH / 1.6))
-      return {
-        shift: BASE_SHIFT + SPEED * sv,
-        bottomDepth: BEND * fit,
-        topDepth: TOP_BEND * fit,
+    // Renders the gradient once. Resize + draw happen in the same task, so the
+    // browser never paints a cleared canvas.
+    const paintBitmap = () => {
+      const dpr = window.devicePixelRatio || 1
+      const key = `${vw}|${viewH}|${dpr}`
+      if (key === paintedKey) return
+      const ctx = canvas.getContext("2d")
+      if (!ctx) return
+      paintedKey = key
+
+      const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
+      const depth = BEND * fit
+      const hCss = Math.ceil((V_MAX + depth) * viewH)
+      const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
+      const W = Math.max(2, Math.round(vw * sc))
+      const H = Math.max(2, Math.round(hCss * sc))
+
+      const arc = new Float32Array(W)
+      for (let x = 0; x < W; x++) {
+        const dx = (x + 0.5) / W - 0.5
+        arc[x] = depth * (1 - 4 * dx * dx)
       }
+
+      const { table, fade } = getNoise()
+      const mask = NOISE_SIZE - 1
+      const lutMax = LUT_SIZE - 1
+      const rowScale = hCss / viewH / H
+      const img = ctx.createImageData(W, H)
+      const d = img.data
+      let seed = 0x1234567 | 0
+      let o = 0
+      for (let y = 0; y < H; y++) {
+        const u = (y + 0.5) * rowScale
+        seed ^= seed << 13
+        seed ^= seed >>> 17
+        seed ^= seed << 5
+        const base = (seed >>> 0) & mask
+        for (let x = 0; x < W; x++, o += 4) {
+          let vv = (u - arc[x]) / V_MAX
+          vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
+          const ki = (vv * lutMax + 0.5) | 0
+          const k = ki * 3
+          const f = fade[ki]
+          const ni = (base + x * 3) & mask
+          d[o] = lut[k] * 255 + table[ni] * f
+          d[o + 1] = lut[k + 1] * 255 + table[(ni + 1) & mask] * f
+          d[o + 2] = lut[k + 2] * 255 + table[(ni + 2) & mask] * f
+          d[o + 3] = 255
+        }
+      }
+      canvas.width = W
+      canvas.height = H
+      canvas.style.height = `${hCss}px`
+      ctx.putImageData(img, 0, 0)
     }
 
-    const createGlLayer = () => {
-      let gl = null
-      try {
-        gl = canvas.getContext("webgl2", {
-          alpha: false,
-          antialias: false,
-          depth: false,
-          stencil: false,
-          preserveDrawingBuffer: true,
-        })
-      } catch {
-        gl = null
-      }
-      if (!gl) return null
-
-      const compile = (type, src) => {
-        const sh = gl.createShader(type)
-        gl.shaderSource(sh, src)
-        gl.compileShader(sh)
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-          gl.deleteShader(sh)
-          return null
-        }
-        return sh
-      }
-      const vs = compile(gl.VERTEX_SHADER, VERT_SHADER)
-      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SHADER)
-      const prog = vs && fs ? gl.createProgram() : null
-      if (!prog) return null
-      gl.attachShader(prog, vs)
-      gl.attachShader(prog, fs)
-      gl.linkProgram(prog)
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-      gl.useProgram(prog)
-
-      const buf = gl.createBuffer()
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-        gl.STATIC_DRAW
-      )
-      const aPos = gl.getAttribLocation(prog, "aPos")
-      gl.enableVertexAttribArray(aPos)
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
-
-      const rgba = new Float32Array(LUT_SIZE * 4)
-      for (let i = 0; i < LUT_SIZE; i++) {
-        rgba[i * 4] = lut[i * 3]
-        rgba[i * 4 + 1] = lut[i * 3 + 1]
-        rgba[i * 4 + 2] = lut[i * 3 + 2]
-        rgba[i * 4 + 3] = 1
-      }
-      const lutTex = gl.createTexture()
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, lutTex)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, rgba)
-
-      const uRes = gl.getUniformLocation(prog, "uRes")
-      const uShift = gl.getUniformLocation(prog, "uShift")
-      const uTopDepth = gl.getUniformLocation(prog, "uTopDepth")
-      const uBottomDepth = gl.getUniformLocation(prog, "uBottomDepth")
-      gl.uniform1i(gl.getUniformLocation(prog, "uLut"), 0)
-
-      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS)
-      const limit = Math.min(dims[0], dims[1], 4096)
-      let W = 0
-      let lastW = 0
-      let lastH = 0
-
-      const resize = (force) => {
-        const vw = window.innerWidth || 1280
-        if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
-        lastW = vw
-        lastH = viewH
-        let dpr = window.devicePixelRatio || 1
-        dpr = Math.min(dpr, Math.sqrt((vw < 768 ? PHONE_MAX_PIXELS : MAX_PIXELS) / (vw * viewH)))
-        const k = Math.min(1, limit / (Math.max(vw, viewH) * dpr))
-        W = Math.max(2, Math.round(vw * dpr * k))
-        const H = Math.max(2, Math.round(viewH * dpr * k))
-        canvas.width = W
-        canvas.height = H
-        gl.viewport(0, 0, W, H)
-        gl.uniform2f(uRes, W, H)
-        return true
-      }
-
-      const onLost = (e) => e.preventDefault()
-      const onRestored = () => {
-        if (!disposed) setEpoch((n) => n + 1)
-      }
-      canvas.addEventListener("webglcontextlost", onLost)
-      canvas.addEventListener("webglcontextrestored", onRestored)
-
-      return {
-        resize,
-        paint(shift, topDepth, bottomDepth) {
-          gl.uniform1f(uShift, shift)
-          gl.uniform1f(uTopDepth, topDepth)
-          gl.uniform1f(uBottomDepth, bottomDepth)
-          gl.drawArrays(gl.TRIANGLES, 0, 6)
-        },
-        destroy() {
-          canvas.removeEventListener("webglcontextlost", onLost)
-          canvas.removeEventListener("webglcontextrestored", onRestored)
-          gl.deleteTexture(lutTex)
-          gl.deleteBuffer(buf)
-          gl.deleteProgram(prog)
-          gl.deleteShader(vs)
-          gl.deleteShader(fs)
-        },
-      }
+    const setTimelineVars = () => {
+      const span = viewH * SCROLL_SPAN
+      const startY = anchorTop - viewH
+      const rangeStart = Math.max(0, startY)
+      const p0 = clamp01((rangeStart - startY) / span)
+      const rangeEnd = Math.max(startY + span, rangeStart + 1)
+      plane.style.setProperty("--sr-start", `${rangeStart}px`)
+      plane.style.setProperty("--sr-end", `${rangeEnd}px`)
+      plane.style.setProperty("--sr-y0", `${yFor(p0)}px`)
+      plane.style.setProperty("--sr-y1", `${yFor(1)}px`)
     }
 
-    const BITMAP_MAX_PIXELS = 2.4e6
-    const mountBentBitmap = () => {
-      if (!fallback) return null
-      const own = document.createElement("canvas")
-      const ctx = own.getContext("2d")
-      if (!ctx) return null
-      own.setAttribute("aria-hidden", "true")
-      own.style.cssText = "position:absolute;left:0;top:0;width:100%;display:block;pointer-events:none"
-      fallback.insertBefore(own, fallback.firstChild)
-      fallback.style.background = "none"
-
-      let lastVw = 0
-      let lastVh = 0
-      const smooth = (a, b, x) => {
-        const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-        return t * t * (3 - 2 * t)
-      }
-
-      const update = (force) => {
-        const vw = window.innerWidth || 390
-        if (!force && Math.abs(vw - lastVw) < 2 && Math.abs(viewH - lastVh) < 2) return false
-        lastVw = vw
-        lastVh = viewH
-
-        const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
-        const depth = BEND * fit
-        const rows = V_MAX + depth
-        const hCss = Math.ceil(rows * viewH)
-        const dpr = window.devicePixelRatio || 1
-        const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
-        const W = Math.max(2, Math.round(vw * sc))
-        const H = Math.max(2, Math.round(hCss * sc))
-
-        own.width = W
-        own.height = H
-        own.style.height = `${hCss}px`
-        fallback.style.height = `${hCss}px`
-
-        const img = ctx.createImageData(W, H)
-        const d = img.data
-        const arcT = new Float32Array(W)
-        for (let x = 0; x < W; x++) {
-          const dx = (x + 0.5) / W - 0.5
-          arcT[x] = depth * (1 - 4 * dx * dx)
-        }
-        let seed = 0x9e3779b9 | 0
-        const rnd = () => {
-          seed ^= seed << 13
-          seed ^= seed >>> 17
-          seed ^= seed << 5
-          return (seed >>> 0) / 4294967296
-        }
-        const uScale = hCss / viewH / H
-        const lutMax = LUT_SIZE - 1
-        let o = 0
-        for (let y = 0; y < H; y++) {
-          const u = (y + 0.5) * uScale
-          for (let x = 0; x < W; x++, o += 4) {
-            let vv = (u - arcT[x]) / V_MAX
-            vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
-            const k = ((vv * lutMax + 0.5) | 0) * 3
-            let r = lut[k] * 255
-            let g = lut[k + 1] * 255
-            let b = lut[k + 2] * 255
-            if (vv > 0.06 && vv < 0.985) {
-              const fade = smooth(0.06, 0.11, vv) * (1 - smooth(0.95, 0.985, vv))
-              r += (rnd() + rnd() - 1) * fade
-              g += (rnd() + rnd() - 1) * fade
-              b += (rnd() + rnd() - 1) * fade
-            }
-            d[o] = r
-            d[o + 1] = g
-            d[o + 2] = b
-            d[o + 3] = 255
-          }
-        }
-        ctx.putImageData(img, 0, 0)
-        return true
-      }
-
-      return {
-        update,
-        destroy() {
-          own.remove()
-          fallback.style.background = FALLBACK_GRADIENT
-          fallback.style.height = `${V_MAX * 100}lvh`
-        },
-      }
+    // JS path: one pixel-snapped transform write, no layout reads.
+    const paintJs = (p) => {
+      const dpr = window.devicePixelRatio || 1
+      const y = Math.round(yFor(p) * dpr) / dpr
+      plane.style.transform = `translate3d(0, ${y}px, 0)`
     }
 
-    const createScrollLayer = () => {
-      if (isIos) return null
-      if (!fallback || !anchorRef?.current) return null
-      if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
-      if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
-
-      const root = document.scrollingElement || document.documentElement
-      let anim = null
-      let backAnim = null
-      if (backing) backing.style.opacity = "0"
-      let builtAnchor = NaN
-      let builtH = 0
-
-      const yAt = (sv) => (-(BASE_SHIFT + SPEED * sv) * viewH).toFixed(2)
-
-      let builtView = false
-      let builtPort = 0
-
-      const makeViewTimeline = (el) => {
-        if (!USE_VIEW_TIMELINE || typeof ViewTimeline === "undefined") return null
-        try {
-          const subjH = el.getBoundingClientRect().height
-          const coverLen = (t) => t.endOffset.value - t.startOffset.value
-          const probe = new ViewTimeline({ subject: el, axis: "block" })
-          const port = coverLen(probe) - subjH
-          if (!(port > 0)) return null
-          const delta = viewH - port
-          const timeline =
-            Math.abs(delta) < 0.5
-              ? probe
-              : new ViewTimeline({ subject: el, axis: "block", inset: [0, `${-delta}px`] })
-          if (!(Math.abs(coverLen(timeline) - subjH - viewH) < 1.5)) return null
-          return timeline
-        } catch {
-          return null
-        }
-      }
-
-      const applyAnimations = (el, viewTl) => {
-        const anchorTop = el.getBoundingClientRect().top + window.scrollY
-        const span = viewH * 1.5
-        let svStart = 0
-        let rangeStart
-        let rangeEnd
-        let makeTimeline
-        if (viewTl) {
-          makeTimeline = () => viewTl
-          rangeStart = { rangeName: "cover", offset: CSS.px(0) }
-          rangeEnd = { rangeName: "cover", offset: CSS.px(span) }
-        } else {
-          const startY = anchorTop - viewH
-          const rs = Math.max(0, startY)
-          svStart = Math.min(1, Math.max(0, (rs - startY) / span))
-          makeTimeline = () => new ScrollTimeline({ source: root, axis: "block" })
-          rangeStart = `${rs}px`
-          rangeEnd = `${startY + span}px`
-        }
-        try {
-          const next = fallback.animate(
-            [
-              { transform: `translate3d(0, ${yAt(svStart)}px, 0)` },
-              { transform: `translate3d(0, ${yAt(1)}px, 0)` },
-            ],
-            { timeline: makeTimeline(), rangeStart, rangeEnd, fill: "both", easing: "linear" }
-          )
-          let nextBack = null
-          if (backing) {
-            try {
-              const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
-              nextBack = backing.animate(
-                [
-                  { opacity: 0, offset: 0 },
-                  { opacity: 0, offset: Math.max(0, off(BACKING_SWITCH_AT) - 0.04) },
-                  { opacity: 1, offset: off(BACKING_SWITCH_AT) },
-                  { opacity: 1, offset: 1 },
-                ],
-                { timeline: makeTimeline(), rangeStart, rangeEnd, fill: "both", easing: "linear" }
-              )
-            } catch {
-              nextBack = null
-            }
-          }
-          const prevAnim = anim
-          const prevBack = backAnim
-          anim = next
-          backAnim = nextBack
-          if (prevAnim || prevBack) {
-            Promise.allSettled([next.ready, nextBack ? nextBack.ready : null]).then(() => {
-              if (prevAnim) prevAnim.cancel()
-              if (prevBack) prevBack.cancel()
-            })
-          }
-        } catch {
-          return false
-        }
-        builtAnchor = anchorTop
-        builtH = viewH
-        builtView = !!viewTl
-        builtPort = document.documentElement.clientHeight
-        window.__sunriseTimeline = builtView ? "view" : "scroll"
-        return true
-      }
-
-      const build = () => {
-        const el = anchorRef.current
-        if (!el) return false
-        measureView()
-        if (!viewH) return false
-        const viewTl = makeViewTimeline(el)
-        if (viewTl && applyAnimations(el, viewTl)) return true
-        return applyAnimations(el, null)
-      }
-
-      const bmp = mountBentBitmap()
-      if (!bmp) return null
-      bmp.update(true)
-      if (!build()) {
-        bmp.destroy()
-        return null
-      }
-      canvas.style.display = "none"
-      fallback.style.display = "block"
-
-      let rebuildRaf = 0
-      const scheduleStableRebuild = () => {
-        if (rebuildRaf) return
-        let previousY = window.scrollY
-        let stillFrames = 0
-        const check = () => {
-          const currentY = window.scrollY
-          if (Math.abs(currentY - previousY) > 0.5) {
-            previousY = currentY
-            stillFrames = 0
-          } else {
-            stillFrames += 1
-          }
-          if (stillFrames < 2) {
-            rebuildRaf = requestAnimationFrame(check)
-            return
-          }
-          rebuildRaf = 0
-          measureView()
-          const el = anchorRef.current
-          if (!el) return
-          const top = el.getBoundingClientRect().top + window.scrollY
-          const redrawn = bmp.update(false)
-          const portMoved = builtView && Math.abs(document.documentElement.clientHeight - builtPort) > 1
-          const anchorMoved = !builtView && Math.abs(top - builtAnchor) > 1
-          const heightChanged = Math.abs(viewH - builtH) > 1
-          if (redrawn || anchorMoved || portMoved || heightChanged) {
-            build()
-          }
-        }
-        rebuildRaf = requestAnimationFrame(check)
-      }
-
-      const ro = new ResizeObserver(scheduleStableRebuild)
-      ro.observe(document.documentElement)
-
-      return {
-        sync: true,
-        get controlsBacking() { return !!backAnim },
-        resize: () => {
-          scheduleStableRebuild()
-          return false
-        },
-        paint() {},
-        destroy() {
-          ro.disconnect()
-          if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
-          if (anim) anim.cancel()
-          if (backAnim) backAnim.cancel()
-          bmp.destroy()
-        },
-      }
+    const onScroll = () => {
+      const p = progressAt(window.scrollY)
+      if (p === lastP) return
+      lastP = p
+      syncTone(p)
+      if (!useCssTimeline) paintJs(p)
     }
 
-    const createFallbackLayer = () => {
-      if (!fallback) return null
-      canvas.style.display = "none"
-      fallback.style.display = "block"
-      const bmp = mountBentBitmap()
-      if (bmp) bmp.update(true)
-      return {
-        resize: () => (bmp ? bmp.update(false) : false),
-        sync: true,
-        paint(shift) {
-          const dpr = window.devicePixelRatio || 1
-          const y = Math.round(-shift * viewH * dpr) / dpr
-          fallback.style.transform = `translate3d(0, ${y}px, 0)`
-        },
-        destroy() {
-          if (bmp) bmp.destroy()
-        },
-      }
+    const rebuild = () => {
+      if (disposed) return
+      measure()
+      const sig = `${vw}|${viewH}|${Math.round(anchorTop)}|${window.devicePixelRatio || 1}`
+      if (sig === lastSig) return
+      lastSig = sig
+      paintBitmap()
+      computeTone()
+      if (useCssTimeline) setTimelineVars()
+      lastP = -1
+      onScroll()
     }
 
-    const useCssGradient = CSS_GRADIENT_ON_IOS && isIos
-    const layer =
-      (useCssGradient ? createScrollLayer() : null) ||
-      (useCssGradient ? null : createGlLayer()) ||
-      createFallbackLayer()
-    if (!layer) return
-
-    const render = (sv) => {
-      const { shift, bottomDepth, topDepth } = computeParams(sv)
-      layer.paint(shift, topDepth, bottomDepth)
-      if (backing && !layer.controlsBacking) {
-        backing.style.opacity = sv >= BACKING_SWITCH_AT ? "1" : "0"
-      }
-      syncHeaderTone(shift)
-    }
-
-    layer.resize(true)
-    render(travel.get())
-
-    let raf = 0
     const schedule = () => {
-      if (raf) return
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        if (!disposed) render(travel.get())
-      })
+      clearTimeout(timer)
+      timer = setTimeout(rebuild, 120)
     }
-    const unsubscribe = travel.on("change", () => {
-      if (layer.sync) {
-        if (!disposed) render(travel.get())
-      } else {
-        schedule()
-      }
-    })
 
-    const onResize = () => {
-      measureView()
-      layer.resize(false)
-      render(travel.get())
-    }
-    window.addEventListener("resize", onResize)
+    rebuild()
+
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", schedule)
+    window.addEventListener("load", schedule)
+    window.addEventListener("pageshow", schedule)
+    const ro = new ResizeObserver(schedule)
+    ro.observe(document.documentElement)
+    ro.observe(root)
+    document.fonts?.ready?.then(schedule)
 
     return () => {
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
-      unsubscribe()
-      window.removeEventListener("resize", onResize)
-      layer.destroy()
+      clearTimeout(timer)
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", schedule)
+      window.removeEventListener("load", schedule)
+      window.removeEventListener("pageshow", schedule)
+      ro.disconnect()
+      plane.style.transform = ""
     }
-  }, [travel, epoch, anchorRef, mounted, isIos, bleed])
+  }, [anchorRef])
 
   return (
-    <div className="relative w-full">
+    <div ref={rootRef} className="relative w-full">
+      <style>{SUNRISE_CSS}</style>
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
-        style={{
-          height: `calc(100lvh + ${bleed}px)`,
-          isolation: "isolate",
-        }}
+        className="sunrise-stage sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
       >
-        <div ref={backingRef} aria-hidden="true" className="absolute inset-0 bg-white" style={{ opacity: 0 }} />
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
-        <div
-          ref={fallbackRef}
-          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
-        >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "400lvh", background: "#fff" }} />
+        <div ref={planeRef} className="sunrise-plane">
+          <canvas ref={canvasRef} className="sunrise-canvas" />
+          <div className="sunrise-fill" />
         </div>
       </div>
-      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
+      <div className="sunrise-body relative z-10">{children}</div>
     </div>
   )
 }

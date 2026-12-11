@@ -1026,7 +1026,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     <section
       ref={rootRef}
       style={{ "--svc-row-h": "clamp(52px, 5.9svh, 86px)" }}
-      className="relative grid grid-cols-1 lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] max-md:pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 bg-black text-[#cfcfcf] overflow-clip"
+      className="relative grid grid-cols-1 grid-rows-[auto_auto_1fr] lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] max-md:pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 bg-black text-[#cfcfcf] overflow-clip"
     >
       {/* Left, top: title */}
       <h2
@@ -1156,7 +1156,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           role="region"
           aria-label="Services"
           style={{ touchAction: "pan-x pan-y", WebkitOverflowScrolling: "touch", scrollPaddingLeft: 20 }}
-          className="order-4 max-lg:mt-4 -mx-5 px-5 z-10 flex gap-3 overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="order-4 max-lg:mt-auto max-lg:pt-4 -mx-5 px-5 z-10 flex gap-3 overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {services.map((service) => {
             const isActive = activeId === service.id
