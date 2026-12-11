@@ -952,6 +952,99 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
+    // The arc (BEND) is constant while scrolling (TOP_BEND === BEND), so the whole bent gradient
+    // is one static image that only needs to slide. Bake it once into a 2D canvas using the same
+    // maths as the WebGL shader (same LUT, same arc, same dither) and move it with a transform.
+    const BITMAP_MAX_PIXELS = 2.4e6
+    const mountBentBitmap = () => {
+      if (!fallback) return null
+      const own = document.createElement("canvas")
+      const ctx = own.getContext("2d")
+      if (!ctx) return null
+      own.setAttribute("aria-hidden", "true")
+      own.style.cssText = "position:absolute;left:0;top:0;width:100%;display:block;pointer-events:none"
+      fallback.insertBefore(own, fallback.firstChild)
+      fallback.style.background = "none"
+
+      let lastVw = 0
+      let lastVh = 0
+      const smooth = (a, b, x) => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+      }
+
+      const update = (force) => {
+        const vw = window.innerWidth || 390
+        if (!force && Math.abs(vw - lastVw) < 2 && Math.abs(viewH - lastVh) < 2) return false
+        lastVw = vw
+        lastVh = viewH
+
+        const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
+        const depth = BEND * fit
+        const rows = V_MAX + depth // gradient rows, in screen heights
+        const hCss = Math.ceil(rows * viewH)
+        const dpr = window.devicePixelRatio || 1
+        const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
+        const W = Math.max(2, Math.round(vw * sc))
+        const H = Math.max(2, Math.round(hCss * sc))
+
+        own.width = W
+        own.height = H
+        own.style.height = `${hCss}px`
+        fallback.style.height = `${hCss}px`
+
+        const img = ctx.createImageData(W, H)
+        const d = img.data
+        const arcT = new Float32Array(W)
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5) / W - 0.5
+          arcT[x] = depth * (1 - 4 * dx * dx)
+        }
+        let seed = 0x9e3779b9 | 0
+        const rnd = () => {
+          seed ^= seed << 13
+          seed ^= seed >>> 17
+          seed ^= seed << 5
+          return (seed >>> 0) / 4294967296
+        }
+        const uScale = hCss / viewH / H
+        const lutMax = LUT_SIZE - 1
+        let o = 0
+        for (let y = 0; y < H; y++) {
+          const u = (y + 0.5) * uScale
+          for (let x = 0; x < W; x++, o += 4) {
+            let vv = (u - arcT[x]) / V_MAX
+            vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
+            const k = ((vv * lutMax + 0.5) | 0) * 3
+            let r = lut[k] * 255
+            let g = lut[k + 1] * 255
+            let b = lut[k + 2] * 255
+            if (vv > 0.06 && vv < 0.985) {
+              const fade = smooth(0.06, 0.11, vv) * (1 - smooth(0.95, 0.985, vv))
+              r += (rnd() + rnd() - 1) * fade
+              g += (rnd() + rnd() - 1) * fade
+              b += (rnd() + rnd() - 1) * fade
+            }
+            d[o] = r
+            d[o + 1] = g
+            d[o + 2] = b
+            d[o + 3] = 255
+          }
+        }
+        ctx.putImageData(img, 0, 0)
+        return true
+      }
+
+      return {
+        update,
+        destroy() {
+          own.remove()
+          fallback.style.background = FALLBACK_GRADIENT
+          fallback.style.height = `${V_MAX * 100}lvh`
+        },
+      }
+    }
+
     // Scroll-linked on the compositor (Safari 26+, Chrome 115+). The gradient's transform is
     // bound to the scroll offset by the browser itself, so it can never lag behind or jump
     // during momentum scrolling, which a JS-written transform cannot guarantee on iOS.
@@ -999,7 +1092,13 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         return true
       }
 
-      if (!build()) return null
+      const bmp = mountBentBitmap()
+      if (!bmp) return null
+      bmp.update(true)
+      if (!build()) {
+        bmp.destroy()
+        return null
+      }
       canvas.style.display = "none"
       fallback.style.display = "block"
 
@@ -1008,17 +1107,23 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         const el = anchorRef.current
         if (!el) return
         const top = el.getBoundingClientRect().top + window.scrollY
-        if (Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
+        const redrawn = bmp.update(false)
+        if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
       })
       ro.observe(document.documentElement)
 
       return {
         sync: true,
-        resize: () => false,
+        resize: () => {
+          const redrawn = bmp.update(false)
+          if (redrawn) build()
+          return redrawn
+        },
         paint() {}, // the browser moves the layer; JS only keeps the header tone in step
         destroy() {
           ro.disconnect()
           if (anim) anim.cancel()
+          bmp.destroy()
         },
       }
     }
@@ -1028,8 +1133,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       if (!fallback) return null
       canvas.style.display = "none"
       fallback.style.display = "block"
+      const bmp = mountBentBitmap()
+      if (bmp) bmp.update(true)
       return {
-        resize: () => false,
+        resize: () => (bmp ? bmp.update(false) : false),
         sync: true,
         paint(shift) {
           // Snap to whole device pixels: fractional translates make Safari re-rasterise the
@@ -1038,7 +1145,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           const y = Math.round(-shift * viewH * dpr) / dpr
           fallback.style.transform = `translate3d(0, ${y}px, 0)`
         },
-        destroy() {},
+        destroy() {
+          if (bmp) bmp.destroy()
+        },
       }
     }
 
