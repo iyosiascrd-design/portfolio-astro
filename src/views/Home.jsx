@@ -776,13 +776,25 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     let anchorTop = 0
     let vh = 0
 
+    // offsetTop chain ignores transforms and the visual-viewport offset, so it
+    // stays stable while Safari's toolbar animates (getBoundingClientRect does not).
+    const pageTop = (node) => {
+      let t = 0
+      while (node) {
+        t += node.offsetTop || 0
+        node = node.offsetParent
+      }
+      return t
+    }
     const measure = () => {
       const el = anchorRef?.current
       vh = (stageRef.current?.clientHeight || 0) - bleed
       if (vh <= 0) vh = window.innerHeight || 800
-      if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
+      if (el) anchorTop = preferStillGradient() ? pageTop(el) : el.getBoundingClientRect().top + window.scrollY
     }
+    let lastScrollAt = 0
     const update = (y) => {
+      lastScrollAt = performance.now()
       if (!vh) return
       const progress = (vh - (anchorTop - y)) / (vh * 1.5)
       travel.set(Math.max(0, Math.min(1, progress)))
@@ -790,13 +802,22 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const remeasure = () => {
       measure()
       update(window.scrollY)
+      lastScrollAt = 0
     }
 
     let timer = 0
     let lastW = window.innerWidth
     const scheduleRemeasure = () => {
       clearTimeout(timer)
-      timer = setTimeout(remeasure, 120)
+      timer = setTimeout(function run() {
+        // On touch devices never re-measure while the page is moving (toolbar
+        // collapse/expand): wait until scrolling has been idle for a moment.
+        if (preferStillGradient() && performance.now() - lastScrollAt < 250) {
+          timer = setTimeout(run, 150)
+          return
+        }
+        remeasure()
+      }, 120)
     }
     const onResize = () => {
       // Toolbar show/hide fires resize with the same width. Re-measuring then
@@ -1130,7 +1151,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       resize()
 
       return {
-        sync: false,
+        sync: true,
         resize,
         paint(shift) {
           if (!cssW || !cssH || !bitmapHeight) return
