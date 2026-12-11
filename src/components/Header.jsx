@@ -287,23 +287,37 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         const mq = window.matchMedia("(max-width: 767px)")
         const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         const HIDE_GAIN = 2
-        const SETTLE_DELAY = 90
+        // Must outlast a stalled frame or two: this page runs WebGL, a ticker and springs, so Safari
+        // can hold scroll events back for >90ms mid-gesture. Settling then makes the header blink.
+        const SETTLE_DELAY = 180
         const SETTLE_DURATION = 0.28
+        const JITTER = 1.5 // px; smaller reversals (momentum rounding) don't change direction
         const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
+        // force3D: true keeps the header on its own compositor layer. GSAP's default ("auto")
+        // swaps translate3d for a 2D transform when a tween ends, and iOS re-creates the layer
+        // (and re-evaluates mix-blend-mode) for a frame when that happens.
+        const FORCE3D = { force3D: true }
 
         let H = el.offsetHeight
         let offset = 0
         let lastY = Math.max(0, window.scrollY)
         let lastDir = 0
-        let frame = null
         let settleTimer = 0
+        let touching = false
 
+        // Position the header from the scroll event itself; going through requestAnimationFrame
+        // lands it a frame behind Safari's compositor-driven scroll.
         const paint = () => {
-            frame = null
-            gsap.set(el, { y: offset })
+            gsap.set(el, { y: offset, ...FORCE3D })
         }
 
         const settle = () => {
+            // Never settle with a finger on the screen: the user is still mid-gesture.
+            if (touching) {
+                clearTimeout(settleTimer)
+                settleTimer = setTimeout(settle, SETTLE_DELAY)
+                return
+            }
             const hide = lastDir > 0 && offset < -4
             const to = hide ? -H : 0
             offset = to
@@ -312,11 +326,20 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 duration: reduce ? 0 : SETTLE_DURATION,
                 ease: "power3.out",
                 overwrite: true,
+                ...FORCE3D,
             })
         }
 
+        const scheduleSettle = () => {
+            clearTimeout(settleTimer)
+            settleTimer = setTimeout(settle, SETTLE_DELAY)
+        }
+
         const onScroll = () => {
-            const y = Math.max(0, window.scrollY)
+            // Clamp to the real scroll range so rubber-banding past the top or bottom isn't read
+            // as a scroll back up (which pops the header in).
+            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+            const y = clamp(window.scrollY, 0, maxY)
             if (landingRef.current) {
                 lastY = y
                 return
@@ -330,17 +353,27 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                 gsap.killTweensOf(el)
             }
 
-            lastDir = diff
+            if (Math.abs(diff) >= JITTER) lastDir = diff
             H = el.offsetHeight
             offset =
                 y <= 0 || menuOpen
                     ? 0
                     : clamp(offset - (diff > 0 ? diff * HIDE_GAIN : diff), -H, 0)
 
-            if (frame === null) frame = requestAnimationFrame(paint)
+            paint()
+            scheduleSettle()
+        }
 
-            clearTimeout(settleTimer)
-            settleTimer = setTimeout(settle, SETTLE_DELAY)
+        const onTouchStart = () => {
+            touching = true
+        }
+        // A lift with no momentum fires no further scroll event, so settle from here too.
+        const onTouchEnd = () => {
+            touching = false
+            scheduleSettle()
+        }
+        const onScrollEnd = () => {
+            if (!touching) scheduleSettle()
         }
 
         const reset = () => {
@@ -352,14 +385,19 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         const attach = () => {
             lastY = Math.max(0, window.scrollY)
             window.addEventListener("scroll", onScroll, { passive: true })
+            window.addEventListener("touchstart", onTouchStart, { passive: true })
+            window.addEventListener("touchend", onTouchEnd, { passive: true })
+            window.addEventListener("touchcancel", onTouchEnd, { passive: true })
+            window.addEventListener("scrollend", onScrollEnd, { passive: true })
         }
         const detach = () => {
             window.removeEventListener("scroll", onScroll)
+            window.removeEventListener("touchstart", onTouchStart)
+            window.removeEventListener("touchend", onTouchEnd)
+            window.removeEventListener("touchcancel", onTouchEnd)
+            window.removeEventListener("scrollend", onScrollEnd)
             clearTimeout(settleTimer)
-            if (frame !== null) {
-                cancelAnimationFrame(frame)
-                frame = null
-            }
+            touching = false
         }
 
         const onBreakpoint = (e) => {
@@ -373,7 +411,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         if (mq.matches) attach()
         if (menuOpen) {
             offset = 0
-            gsap.to(el, { y: 0, duration: 0.2, overwrite: true })
+            gsap.to(el, { y: 0, duration: 0.2, overwrite: true, force3D: true })
         }
         mq.addEventListener("change", onBreakpoint)
 
@@ -699,7 +737,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
             <header
                 ref={headerRef}
                 style={{ opacity }}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none mix-blend-difference ${BDO_FONT}`}
+                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none mix-blend-difference will-change-transform ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">
