@@ -12,7 +12,8 @@ export default function ServicesWallLazy(props) {
   const holderRef = useRef(null)
   const [near, setNear] = useState(false)
 
-  // Mount the wall when the section is within 600px of the viewport.
+  // Mount the wall when the section is within 800px of the viewport so it is
+  // ready before Safari composites across the sunrise/white boundary.
   useEffect(() => {
     const el = holderRef.current
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -26,7 +27,7 @@ export default function ServicesWallLazy(props) {
           io.disconnect()
         }
       },
-      { rootMargin: "600px 0px" }
+      { rootMargin: "800px 0px" }
     )
     io.observe(el)
     return () => io.disconnect()
@@ -49,7 +50,7 @@ export default function ServicesWallLazy(props) {
     <div
       id="services"
       ref={holderRef}
-      className="w-full bg-black min-h-[100svh] lg:h-[100svh] lg:min-h-[680px]"
+      className="w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px]"
     >
       {near && (
         <Suspense fallback={null}>

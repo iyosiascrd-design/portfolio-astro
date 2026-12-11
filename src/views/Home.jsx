@@ -615,7 +615,7 @@ const STOPS = [
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
-const BACKING_SWITCH_AT = 0.60
+const BACKING_SWITCH_AT = 0.55
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
@@ -1134,7 +1134,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
               nextBack = backing.animate(
                 [
-                  { opacity: 0, offset: 0, easing: "steps(1, end)" },
+                  { opacity: 0, offset: 0 },
+                  { opacity: 0, offset: Math.max(0, off(BACKING_SWITCH_AT) - 0.04) },
                   { opacity: 1, offset: off(BACKING_SWITCH_AT) },
                   { opacity: 1, offset: 1 },
                 ],
@@ -1327,7 +1328,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           ref={fallbackRef}
           style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "220lvh", background: "#fff" }} />
+          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "400lvh", background: "#fff" }} />
         </div>
       </div>
       <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
@@ -2199,7 +2200,7 @@ export default function Home() {
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] max-lg:bg-[linear-gradient(to_bottom,rgba(255,255,255,0),#fff_45lvh)]"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111]"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">

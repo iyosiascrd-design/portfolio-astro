@@ -108,9 +108,9 @@ uniform sampler2D uTexture; uniform vec2 uMouse; uniform float uTime; uniform ve
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() { vec2 uv = vUv; float flutes = uFluteCount; float slatIndex = floor(vUv.x * flutes); float localX = fract(vUv.x * flutes); vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0); vec2 distVec = (vUv - uMouse) * aspect; float dist = length(distVec); float mouseWave = smoothstep(0.45, 0.0, dist); float stepSign = mod(slatIndex, 2.0) == 0.0 ? 1.0 : -1.0; float slatDisplacement = stepSign * (uRefractionOffset + mouseWave * 0.02); float b = uBevelWidth; float bevelLeft = smoothstep(0.0, b, localX); float bevelRight = smoothstep(1.0, 1.0 - b, localX); float bevelMask = bevelLeft * bevelRight; float edgeFacet = 0.0; if (localX < b) { edgeFacet = (localX / b - 1.0); } else if (localX > (1.0 - b)) { edgeFacet = (localX - (1.0 - b)) / b; } float totalDisplacement = slatDisplacement + edgeFacet * uRefractionOffset * 2.2; vec2 baseUv = vec2(uv.x + totalDisplacement, uv.y); float edgeIntensity = abs(edgeFacet); float ca = uChromaticDispersion * (edgeIntensity * 2.0 + mouseWave * 0.35); float totalBlur = uRoughness * (1.0 + edgeIntensity * 1.5 + mouseWave * 0.4); const int SAMPLES = 12; vec3 accumColor = vec3(0.0); float totalWeight = 0.0; float seed = hash21(gl_FragCoord.xy); float goldenAngle = 2.39996323; for (int k = 0; k < SAMPLES; k++) { float r = sqrt(float(k) + 0.5) / sqrt(float(SAMPLES)); float theta = float(k) * goldenAngle + seed * 6.2831853; vec2 offset = vec2(cos(theta), sin(theta) * uVerticalSmear) * (r * totalBlur); vec2 sampleUv = baseUv + offset; float rCol = texture(uTexture, sampleUv - vec2(ca, 0.0)).r; float gCol = texture(uTexture, sampleUv).g; float bCol = texture(uTexture, sampleUv + vec2(ca, 0.0)).b; float weight = exp(-2.0 * r * r); accumColor += vec3(rCol, gCol, bCol) * weight; totalWeight += weight; } vec3 color = accumColor / totalWeight; float edgeGroove = 1.0 - (1.0 - bevelMask) * uBevelShadow; float lightDelta = (vUv.x - uMouse.x) * 1.5; float gleamIntensity = pow(edgeIntensity, 6.0) * max(0.0, 1.0 - abs(edgeFacet - lightDelta)) * uSpecularBevel * (0.4 + mouseWave * 0.6); vec3 gleam = vec3(1.0) * gleamIntensity; float ambient = sin(vUv.y * 2.5 - uTime * 0.6 + slatIndex * 0.5) * 0.5 + 0.5; vec3 ambientWash = vec3(1.0) * pow(ambient, 8.0) * 0.08 * bevelMask; vec3 finalColor = (color * edgeGroove) + gleam + ambientWash; finalColor += (hash21(gl_FragCoord.xy + uTime) - 0.5) * (1.5 / 255.0); fragColor = vec4(finalColor, 1.0); }`
 
-function FooterBlackGradient({ rgb = "0,0,0", disableMotion = false }) {
+function FooterBlackGradient({ rgb = "0,0,0", disableMotion = false, active = true }) {
   const reduce = useReducedMotion()
-  const animateMotion = !disableMotion && !reduce
+  const animateMotion = active && !disableMotion && !reduce
   const c = { baseOpacity: 0.92, blobOpacity: 0.55, breatheDuration: 9, driftDuration: 14 }
   return (
     <div aria-hidden="true" className="absolute inset-0 z-[1] overflow-hidden pointer-events-none">
@@ -120,7 +120,7 @@ function FooterBlackGradient({ rgb = "0,0,0", disableMotion = false }) {
           transformOrigin: "50% 100%",
           background: `linear-gradient(to top, rgba(${rgb},${c.baseOpacity}) 0%, rgba(${rgb},${c.baseOpacity * 0.75}) 30%, rgba(${rgb},${c.baseOpacity * 0.35}) 60%, rgba(${rgb},0) 100%)`,
         }}
-        animate={animateMotion ? { scaleY: [1, 1.18, 1], opacity: [0.9, 1, 0.9] } : undefined}
+        animate={animateMotion ? { scaleY: [1, 1.18, 1], opacity: [0.9, 1, 0.9] } : { scaleY: 1, opacity: 0.95 }}
         transition={{ duration: c.breatheDuration, ease: "easeInOut", repeat: Infinity }}
       />
       <motion.div
@@ -128,7 +128,7 @@ function FooterBlackGradient({ rgb = "0,0,0", disableMotion = false }) {
         style={{
           background: `radial-gradient(ellipse 45% 55% at 25% 85%, rgba(${rgb},${c.blobOpacity}) 0%, rgba(${rgb},0) 70%), radial-gradient(ellipse 40% 50% at 75% 70%, rgba(${rgb},${c.blobOpacity}) 0%, rgba(${rgb},0) 70%)`,
         }}
-        animate={animateMotion ? { x: ["-5%", "5%", "-5%"] } : undefined}
+        animate={animateMotion ? { x: ["-5%", "5%", "-5%"] } : { x: "0%" }}
         transition={{ duration: c.driftDuration, ease: "easeInOut", repeat: Infinity }}
       />
     </div>
@@ -339,8 +339,6 @@ function RectangularFlutedGlassFooter({ className = "", palette }) {
   )
 }
 
-// Keeps the footer's WebGL context (and its textures) out of memory until the page is within
-// about a screen and a half of the footer. iOS evicts big GPU layers under memory pressure.
 function LazyFooterGlass(props) {
   const [near, setNear] = useState(false)
   useEffect(() => {
@@ -350,7 +348,7 @@ function LazyFooterGlass(props) {
       return
     }
     const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
-      rootMargin: "150% 0px 150% 0px",
+      rootMargin: "40% 0px 40% 0px",
     })
     io.observe(spacer)
     return () => io.disconnect()
@@ -474,6 +472,7 @@ function SiteLayoutInternal() {
 
   const [headerLight, setHeaderLight] = useState(false)
   const [headerOnFooter, setHeaderOnFooter] = useState(false)
+  const [footerMotionActive, setFooterMotionActive] = useState(false)
 
   const isCaseStudy = pathname.startsWith("/work/")
   const heroFade = useMotionValue(isCaseStudy ? 0 : 1)
@@ -482,8 +481,6 @@ function SiteLayoutInternal() {
   const footerReveal = useMotionValue(0)
   const footerRevealSmooth = useSpring(footerReveal, { stiffness: 70, damping: 16, mass: 0.6, restDelta: 0.0005 })
   const glassScale = useTransform(footerRevealSmooth, [0, 1], [1.15, 1])
-  // Always visible so Safari never re-tints the bottom bar when the footer toggles.
-  // (Main content has z-10 + solid bg, so the footer stays covered until revealed.)
   const footerVisibility = "visible"
   const smoothHeaderFade = useSpring(headerFade, { stiffness: 320, damping: 32, mass: 0.45, restDelta: 0.001 })
 
@@ -522,7 +519,9 @@ function SiteLayoutInternal() {
       if (!target) return
       const vh = window.innerHeight || 800
       const top = target.getBoundingClientRect().top
-      footerReveal.set(Math.min(1, Math.max(0, (vh - top) / vh)))
+      const reveal = Math.min(1, Math.max(0, (vh - top) / vh))
+      footerReveal.set(reveal)
+      setFooterMotionActive(reveal > 0.01)
       setHeaderOnFooter(top <= (window.innerWidth < 768 ? 36 : 47))
     }
     const onScroll = () => { if (frame === null) frame = requestAnimationFrame(update) }
@@ -576,7 +575,7 @@ function SiteLayoutInternal() {
             <motion.div style={{ scale: glassScale }} className="absolute inset-0 z-0 will-change-transform">
               <LazyFooterGlass palette={footerTheme.palette} />
             </motion.div>
-            <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={vp.isMobile} />
+            <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={vp.isMobile} active={footerMotionActive} />
 
             <div className="relative z-10 grid grid-cols-2 md:grid-cols-12 gap-x-[16px] gap-y-[128px] md:gap-y-[48px] lg:gap-y-0 mt-auto items-stretch">
               <div className="col-span-2 md:col-span-12 lg:col-span-6 flex flex-col items-start justify-between text-left">
