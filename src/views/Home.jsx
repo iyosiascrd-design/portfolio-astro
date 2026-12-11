@@ -1070,7 +1070,7 @@ function AboutPortrait() {
           initial={false}
           animate={{ scale: inView ? 1 : 1.25 }}
           transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
-          className="object-cover w-full h-full grayscale will-change-transform"
+          className="object-cover w-full h-full grayscale"
         />
       </motion.div>
     </div>
@@ -1904,6 +1904,15 @@ export default function Home() {
       <style>{`
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
+        /* From 60 viewport-heights below the top of About (by then the sunrise has
+           finished and is pure white) the section paints its own opaque white. The
+           Expertise rows no longer blend over the sticky gradient stage's layer, which
+           Safari flickers on. The first 60lvh stays transparent so the gradient still
+           shows through behind the About heading with no visible seam. */
+        #about { background: linear-gradient(to bottom, transparent 0, transparent 60vh, #fff 60vh); }
+        @supports (height: 100lvh) {
+          #about { background: linear-gradient(to bottom, transparent 0, transparent 60lvh, #fff 60lvh); }
+        }
         #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
       `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
@@ -2028,14 +2037,13 @@ export default function Home() {
                             damping: 24,
                             mass: 1,
                           }}
-                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] will-change-transform relative items-start"
+                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] relative items-start"
                         >
                             <motion.div
                               data-exp-text
                               data-exp-dim="title"
                               animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TITLE : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className="will-change-[opacity]"
                             >
                               <MaskRevealText
                                 as="h3"
@@ -2059,7 +2067,6 @@ export default function Home() {
                               data-exp-dim="copy"
                               animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_COPY : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className="will-change-[opacity]"
                             >
                               <MaskRevealText
                                 as="p"
@@ -2078,7 +2085,7 @@ export default function Home() {
                               animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TOOLS : 1 } : undefined}
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               style={{ color: "#6e6e73" }}
-                              className="mt-[10px] will-change-[opacity]"
+                              className="mt-[10px]"
                             >
                               <MaskRevealText
                                 as="p"
