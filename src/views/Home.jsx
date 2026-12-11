@@ -602,6 +602,9 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
+// Scroll distance (in viewport heights) over which the gradient travels; also the height of the
+// empty transition block at the end of SunriseTransition. Lower = faster, shorter gradient stretch.
+const TRANSITION_SPAN = 1.2
 const BASE_SHIFT = -1.0
 const SPEED = 2.65
 const BEND = 0.16
@@ -776,7 +779,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
   useEffect(() => {
     if (!mounted) return
-    let anchorTop = 0
+    let anchorEnd = 0
     let vh = 0
 
     // offsetTop chain ignores transforms and the visual-viewport offset, so it
@@ -793,13 +796,14 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const el = anchorRef?.current
       vh = (stageRef.current?.clientHeight || 0) - bleed
       if (vh <= 0) vh = window.innerHeight || 800
-      if (el) anchorTop = preferStillGradient() ? pageTop(el) : el.getBoundingClientRect().top + window.scrollY
+      if (el) anchorEnd = preferStillGradient() ? pageTop(el) + el.offsetHeight : el.getBoundingClientRect().bottom + window.scrollY
     }
     let lastScrollAt = 0
     const update = (y) => {
       lastScrollAt = performance.now()
       if (!vh) return
-      const progress = (vh - (anchorTop - y)) / (vh * 1.5)
+      const span = vh * TRANSITION_SPAN
+      const progress = (y - (anchorEnd - vh - bleed - span)) / span
       travel.set(Math.max(0, Math.min(1, progress)))
     }
     const remeasure = () => {
@@ -1215,8 +1219,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
 
       const applyAnimations = (el, viewTl) => {
-        const anchorTop = el.getBoundingClientRect().top + window.scrollY
-        const span = viewH * 1.5
+        const span = viewH * TRANSITION_SPAN
+        const anchorTop = el.getBoundingClientRect().bottom + window.scrollY - bleed - span
         let svStart = 0
         let rangeStart
         let rangeEnd
@@ -1321,7 +1325,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           measureView()
           const el = anchorRef.current
           if (!el) return
-          const top = el.getBoundingClientRect().top + window.scrollY
+          const top = el.getBoundingClientRect().bottom + window.scrollY - bleed - viewH * TRANSITION_SPAN
           const redrawn = bmp.update(false)
           const portMoved = builtView && Math.abs(document.documentElement.clientHeight - builtPort) > 1
           const anchorMoved = !builtView && Math.abs(top - builtAnchor) > 1
@@ -1483,7 +1487,15 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "400svh", background: "#fff" }} />
         </div>
       </div>
-      <div className="relative z-10" style={{ marginTop: `calc(-100svh - ${bleed}px)` }}>{children}</div>
+      <div className="relative z-10" style={{ marginTop: `calc(-100svh - ${bleed}px)` }}>
+        {children}
+        <div
+          ref={anchorRef}
+          aria-hidden="true"
+          className="relative w-full pointer-events-none"
+          style={{ height: `calc(${TRANSITION_SPAN * 100}svh + ${bleed}px)` }}
+        />
+      </div>
     </div>
   )
 }
@@ -2348,11 +2360,11 @@ export default function Home() {
           <ServicesWall services={SERVICES_DATA} />
         </div>
 
-        <div ref={transitionRef} aria-hidden="true" className="relative w-full h-[55lvh] pointer-events-none" />
+      </SunriseTransition>
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111]"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
@@ -2571,7 +2583,6 @@ export default function Home() {
           </div>
           <div className="w-full h-[48px] lg:h-[144px]" aria-hidden="true" />
         </section>
-      </SunriseTransition>
     </div>
   )
 }
