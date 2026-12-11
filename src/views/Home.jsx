@@ -766,6 +766,9 @@ const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
 ).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
+  // iOS Safari shows page content below 100lvh, behind its floating toolbar. Let the sticky
+  // stage bleed past it so the dark base never peeks out there. Gradient maths ignores the bleed.
+  const bleed = CSS_GRADIENT_ON_IOS && IS_IOS ? 160 : 0
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const fallbackRef = useRef(null)
@@ -781,7 +784,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     const measure = () => {
       const el = anchorRef?.current
-      vh = stageRef.current?.clientHeight || window.innerHeight || 800
+      vh = (stageRef.current?.clientHeight || 0) - bleed
+      if (vh <= 0) vh = window.innerHeight || 800
       if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
     }
     const update = (y) => {
@@ -821,7 +825,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     let viewH = 0
 
     const measureView = () => {
-      viewH = stage.clientHeight || window.innerHeight || 800
+      viewH = stage.clientHeight - bleed
+      if (viewH <= 0) viewH = window.innerHeight || 800
     }
     measureView()
 
@@ -1226,8 +1231,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full h-[100lvh] overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
+        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
         style={{
+          height: `calc(100lvh + ${bleed}px)`,
           isolation: "isolate",
           transform: "translateZ(0)",
           WebkitTransform: "translateZ(0)",
@@ -1243,7 +1249,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
         </div>
       </div>
-      <div className="relative z-10 -mt-[100lvh]">{children}</div>
+      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
     </div>
   )
 }
