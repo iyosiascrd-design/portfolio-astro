@@ -731,20 +731,18 @@ function getNoise() {
 }
 
 const SUNRISE_CSS = `
-.sunrise-stage { height: calc(100vh + var(--sr-bleed, 0px)); isolation: isolate; contain: layout paint style; }
+.sunrise-stage { height: calc(100vh + var(--sr-bleed, 0px)); isolation: isolate; }
 .sunrise-body { margin-top: calc(-100vh - var(--sr-bleed, 0px)); }
 .sunrise-plane {
   position: absolute; left: 0; top: 0; width: 100%;
   transform: translate3d(0, 100vh, 0);
-  will-change: transform;
-  backface-visibility: hidden; -webkit-backface-visibility: hidden;
 }
 .sunrise-canvas { display: block; width: 100%; }
 .sunrise-fill { position: absolute; left: 0; top: calc(100% - 1px); width: 100%; height: 150vh; background: #fff; }
 .sunrise-probe { position: absolute; left: 0; top: 0; width: 1px; height: 100vh; visibility: hidden; pointer-events: none; }
-.sunrise-root[data-mode="static"] .sunrise-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; height: auto; contain: none; }
+.sunrise-root[data-mode="static"] .sunrise-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; height: auto; }
 .sunrise-root[data-mode="static"] .sunrise-body { margin-top: 0; }
-.sunrise-root[data-mode="static"] .sunrise-plane { transform: none; will-change: auto; }
+.sunrise-root[data-mode="static"] .sunrise-plane { transform: none; }
 .sunrise-root[data-mode="static"] .sunrise-fill { height: 120vh; }
 @supports (height: 100lvh) {
   .sunrise-stage { height: calc(100lvh + var(--sr-bleed, 0px)); }
@@ -937,16 +935,22 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       plane.style.transform = `translate3d(0, ${y}px, 0)`
     }
 
+    let rafScroll = 0
     const onScroll = () => {
-      if (isStatic) {
-        syncLight(window.scrollY >= toneY)
-        return
-      }
-      const p = progressAt(window.scrollY)
-      if (p === lastP) return
-      lastP = p
-      syncLight(p >= toneP)
-      if (!useCssTimeline) paintJs(p)
+      if (rafScroll) return
+      rafScroll = requestAnimationFrame(() => {
+        rafScroll = 0
+        if (disposed) return
+        if (isStatic) {
+          syncLight(window.scrollY >= toneY)
+          return
+        }
+        const p = progressAt(window.scrollY)
+        if (p === lastP) return
+        lastP = p
+        syncLight(p >= toneP)
+        if (!useCssTimeline) paintJs(p)
+      })
     }
 
     const applyMode = () => {
@@ -995,6 +999,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     return () => {
       disposed = true
+      if (rafScroll) cancelAnimationFrame(rafScroll)
       clearTimeout(timer)
       window.removeEventListener("scroll", onScroll)
       window.removeEventListener("resize", schedule)
