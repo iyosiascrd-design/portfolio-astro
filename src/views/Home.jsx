@@ -625,14 +625,10 @@ const IS_IOS =
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 const PHONE_MAX_PIXELS = 2.2e6
 
-// Chrome (including Chrome on iOS) flickers a tall transformed gradient while
-// scrolling: the layer is taller than the GPU texture limit, so it tiles, and
-// live WebGL presents a fresh buffer against the compositor. A still bitmap
-// blitted into a viewport-sized canvas stays one piece.
-function isChromiumBrowser() {
-  return typeof navigator !== "undefined" && /Chrome|CriOS/.test(navigator.userAgent)
-}
-
+// Mobile browsers can flicker when a tall transformed gradient is composited
+// during scroll. Render the gradient once, then blit the relevant window into a
+// viewport-sized canvas. This avoids moving a very tall layer through Safari's
+// compositor and keeps the gradient in sync with the scroll position.
 function preferStillGradient() {
   if (typeof window === "undefined") return false
   if (IS_IOS) return true
@@ -1344,10 +1340,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const still = preferStillGradient()
-    const layer =
-      (still && isChromiumBrowser() ? createBlitLayer() : null) ||
-      (still ? null : createGlLayer()) ||
-      createFallbackLayer()
+    // Use the viewport-sized bitmap blit on every mobile browser, including
+    // iOS Safari. The tall transformed fallback is retained only as a safety
+    // net if the 2D canvas cannot be created. Desktop keeps the live WebGL path.
+    const layer = still
+      ? createBlitLayer() || createFallbackLayer()
+      : createGlLayer() || createFallbackLayer()
     if (!layer) return
 
     const render = (sv) => {
