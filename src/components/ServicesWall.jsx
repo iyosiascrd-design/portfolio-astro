@@ -274,6 +274,8 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const [activeId, setActiveId] = useState(null) // hovered service (null = none)
   const [shownId, setShownId] = useState(services[0]?.id ?? null) // whose copy is on the right
   const titleRefs = useRef([])
+  const trackTimerRef = useRef(0) // phones: settles the swipe row before lifting a card
+  const lastSnapRef = useRef(-1) // phones: index of the card last lifted by swiping
   const intentRef = useRef(null)
   const visibleRef = useRef(true)
   const sizeRef = useRef({ w: 1, h: 1, R: 1, baseW: 1, finalW: 1, finalH: 1 })
@@ -913,6 +915,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       if (listRef.current?.contains(document.activeElement)) document.activeElement.blur()
       setTargetRef.current(null)
       setOpenId(null) // phones: the open text closes with it
+      lastSnapRef.current = -1
     }
     const cancel = () => (start = null)
     // capture phase, so nothing on the page can swallow the tap first
@@ -932,7 +935,26 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     const next = openId === id ? null : id
     setOpenId(next)
     setTarget(next)
+    lastSnapRef.current = next ? services.findIndex((x) => x.id === next) : -1
   }
+
+  // Phones: when the swipe row settles on a card, lift that service's image on the globe.
+  const onTrackScroll = (e) => {
+    const el = e.currentTarget
+    clearTimeout(trackTimerRef.current)
+    trackTimerRef.current = setTimeout(() => {
+      const first = el.firstElementChild
+      if (!first || !services.length) return
+      const pitch = first.getBoundingClientRect().width + 12
+      const i = clamp(Math.round(el.scrollLeft / pitch), 0, services.length - 1)
+      if (i === lastSnapRef.current) return
+      lastSnapRef.current = i
+      const id = services[i].id
+      setOpenId(id)
+      setTarget(id)
+    }, 140)
+  }
+  useEffect(() => () => clearTimeout(trackTimerRef.current), [])
 
   // Desktop: hovering previews; clicking pins until a click outside the list.
   const onRowClick = (id) => {
@@ -997,27 +1019,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const flat = (str = "") => str.replace(/\n/g, " ")
   const copyClass =
     "svc-keywords !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] m-0"
-  // Phones: size the cluster so it and the list (with its tallest text open) share one screen.
-  useEffect(() => {
-    const list = listRef.current
-    const root = rootRef.current
-    if (!list || !root || isDesktop) return
-    const measure = () => {
-      let rows = 0
-      let tallest = 0
-      Array.from(list.children).forEach((li) => {
-        rows += li.firstElementChild.offsetHeight + 1
-        tallest = Math.max(tallest, li.children[1]?.firstElementChild?.firstElementChild?.offsetHeight ?? 0)
-      })
-      root.style.setProperty("--svc-list-h", `${rows + tallest}px`)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(list)
-    document.fonts?.ready.then(measure)
-    return () => ro.disconnect()
-  }, [isDesktop, services])
-
   const topPad = "lg:pt-[clamp(72px,13svh,150px)]"
 
   return (
@@ -1073,6 +1074,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           the service in view (set by scroll) is large with its text open, the others
           shrink to small names. Tapping a name scrolls to that service; tapping
           anywhere outside the list drops the card back into the cluster. */}
+      {isDesktop && (
       <ul
         ref={listRef}
         className="order-4 lg:col-start-1 lg:row-start-2 list-none m-0 max-lg:mt-2 lg:mt-0 p-0 z-10 max-lg:self-stretch lg:self-end"
@@ -1143,6 +1145,54 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           )
         })}
       </ul>
+      )}
+
+      {/* Phones/tablets: a fixed-height horizontal swipe row. Nothing here changes size,
+          so the page never reflows while swiping. Snapping to a card lifts its image. */}
+      {!isDesktop && (
+        <div
+          ref={listRef}
+          onScroll={onTrackScroll}
+          role="region"
+          aria-label="Services"
+          style={{ touchAction: "pan-x pan-y", WebkitOverflowScrolling: "touch", scrollPaddingLeft: 20 }}
+          className="order-4 max-lg:mt-4 -mx-5 px-5 z-10 flex gap-3 overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {services.map((service) => {
+            const isActive = activeId === service.id
+            return (
+              <article
+                key={service.id}
+                tabIndex={0}
+                onClick={() => onRowTap(service.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return
+                  e.preventDefault()
+                  onRowTap(service.id)
+                }}
+                className="snap-start shrink-0 w-[80vw] max-w-[420px] h-[232px] flex flex-col overflow-hidden border-t border-white/[0.16] pt-3 pr-3 cursor-pointer outline-none"
+              >
+                <div className="flex items-baseline gap-3">
+                  <span className={`text-[12px] leading-none transition-colors duration-300 ${isActive ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>({service.id})</span>
+                  <h3 className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[24px] !leading-none m-0 transition-colors duration-300 ${isActive ? "!text-[#f2f2f2]" : "!text-[#cfcfcf]"}`}>
+                    {service.title}
+                  </h3>
+                </div>
+                <p className="svc-keywords m-0 mt-4 font-medium !text-[18px] !leading-[1.12] !tracking-[-0.015em] !text-white">
+                  {flat(service.captionTitle)}
+                </p>
+                <p className="svc-keywords m-0 mt-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] line-clamp-3">
+                  {service.captionText}
+                </p>
+                <p className="svc-keywords m-0 mt-auto pb-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
+                  {flat(service.keywords)}
+                </p>
+              </article>
+            )
+          })}
+          <div aria-hidden="true" className="shrink-0 w-2" />
+        </div>
+      )}
 
       </div>
 
