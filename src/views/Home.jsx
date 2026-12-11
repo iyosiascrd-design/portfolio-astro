@@ -622,10 +622,9 @@ const STOPS = [
   [1.38, 254, 247, 237], [1.46, 255, 255, 255], [1.6, 255, 255, 255],
 ]
 const V_MAX = 1.6
-// The gradient's lower edge leaves the sticky stage at roughly 0.60 scroll progress.
-// Fade the white backing in only as that edge clears, avoiding a white flash at Services.
-const BACKING_FADE_START = 0.60
-const BACKING_FADE_END = 0.64
+// Switch the backing in one compositor step. A fractional opacity blends white with the
+// dark stage and creates the visible grey band during the scroll handoff.
+const BACKING_SWITCH_AT = 0.60
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const MAX_PIXELS = 6e6
@@ -1125,12 +1124,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               nextBack = backing.animate(
                 [
                   { opacity: 0, offset: 0 },
-                  { opacity: 0, offset: off(BACKING_FADE_START) },
-                  { opacity: 1, offset: off(BACKING_FADE_END) },
+                  { opacity: 1, offset: off(BACKING_SWITCH_AT) },
                   { opacity: 1, offset: 1 },
                 ],
                 {
                   timeline: new ScrollTimeline({ source: root, axis: "block" }),
+                  easing: "steps(1, end)",
                   rangeStart: CSS.px(rangeStart),
                   rangeEnd: CSS.px(startY + span),
                   fill: "both",
@@ -1252,11 +1251,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       // Do not let Framer Motion and WAAPI write the same opacity property. The compositor
       // timeline owns it when present; otherwise update it alongside the gradient frame.
       if (backing && !layer.controlsBacking) {
-        const backingProgress = Math.max(
-          0,
-          Math.min(1, (sv - BACKING_FADE_START) / (BACKING_FADE_END - BACKING_FADE_START))
-        )
-        backing.style.opacity = String(backingProgress)
+        backing.style.opacity = sv >= BACKING_SWITCH_AT ? "1" : "0"
       }
       syncHeaderTone(shift)
     }
