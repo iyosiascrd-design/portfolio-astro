@@ -1159,27 +1159,52 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       canvas.style.display = "none"
       fallback.style.display = "block"
 
-      // Layout can shift after images load: rebuild only if the anchor or height really moved.
-      const ro = new ResizeObserver(() => {
-        const el = anchorRef.current
-        if (!el) return
-        const top = el.getBoundingClientRect().top + window.scrollY
-        const redrawn = bmp.update(false)
-        if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
-      })
+      // Safari can report document/viewport resize observations while momentum scrolling.
+      // Rebuilding a ScrollTimeline during that motion cancels and replaces its compositor
+      // animation mid-scroll, which can flash the gradient for a frame. Wait until scrollY has
+      // been still for two frames before measuring and rebuilding the timeline.
+      let rebuildRaf = 0
+      const scheduleStableRebuild = () => {
+        if (rebuildRaf) return
+        let previousY = window.scrollY
+        let stillFrames = 0
+        const check = () => {
+          const currentY = window.scrollY
+          if (Math.abs(currentY - previousY) > 0.5) {
+            previousY = currentY
+            stillFrames = 0
+          } else {
+            stillFrames += 1
+          }
+          if (stillFrames < 2) {
+            rebuildRaf = requestAnimationFrame(check)
+            return
+          }
+          rebuildRaf = 0
+          measureView()
+          const el = anchorRef.current
+          if (!el) return
+          const top = el.getBoundingClientRect().top + window.scrollY
+          const redrawn = bmp.update(false)
+          if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
+        }
+        rebuildRaf = requestAnimationFrame(check)
+      }
+
+      const ro = new ResizeObserver(scheduleStableRebuild)
       ro.observe(document.documentElement)
 
       return {
         sync: true,
         get controlsBacking() { return !!backAnim },
         resize: () => {
-          const redrawn = bmp.update(false)
-          if (redrawn) build()
-          return redrawn
+          scheduleStableRebuild()
+          return false
         },
         paint() {}, // the browser moves the layer; JS only keeps the header tone in step
         destroy() {
           ro.disconnect()
+          if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
           if (anim) anim.cancel()
           if (backAnim) backAnim.cancel()
           bmp.destroy()
