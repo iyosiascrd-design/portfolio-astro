@@ -1115,27 +1115,64 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       const yAt = (sv) => (-(BASE_SHIFT + SPEED * sv) * viewH).toFixed(2)
 
-      const build = () => {
-        const el = anchorRef.current
-        if (!el || !viewH) return false
+      let builtView = false
+      let builtPort = 0
+
+      // Preferred: bind the gradient to the anchor element itself with a view timeline. The
+      // browser keeps it in step with layout changes (a list expanding or collapsing moves the
+      // anchor), so nothing is rebuilt when the page reflows. Returns null when unsupported, or
+      // when the timeline's scrollport can't be made to match viewH; the scroll-timeline path
+      // below is then used as before.
+      const makeViewTimeline = (el) => {
+        if (typeof ViewTimeline === "undefined") return null
+        try {
+          const subjH = el.getBoundingClientRect().height
+          // The cover range spans (scrollport height + subject height) of scrolling.
+          const coverLen = (t) => t.endOffset.value - t.startOffset.value
+          const probe = new ViewTimeline({ subject: el, axis: "block" })
+          const port = coverLen(probe) - subjH
+          if (!(port > 0)) return null
+          // Stretch or shrink the scrollport's bottom edge so it equals viewH (100lvh), which is
+          // the height the gradient maths assume.
+          const delta = viewH - port
+          const timeline =
+            Math.abs(delta) < 0.5
+              ? probe
+              : new ViewTimeline({ subject: el, axis: "block", inset: [0, `${-delta}px`] })
+          if (!(Math.abs(coverLen(timeline) - subjH - viewH) < 1.5)) return null
+          return timeline
+        } catch {
+          return null
+        }
+      }
+
+      const applyAnimations = (el, viewTl) => {
         const anchorTop = el.getBoundingClientRect().top + window.scrollY
         const span = viewH * 1.5
-        const startY = anchorTop - viewH
-        const rangeStart = Math.max(0, startY)
-        const svStart = Math.min(1, Math.max(0, (rangeStart - startY) / span))
+        let svStart = 0
+        let rangeStart
+        let rangeEnd
+        let makeTimeline
+        if (viewTl) {
+          // progress 0 = anchor top at the bottom of viewH, progress 1 = span (1.5 * viewH) later
+          makeTimeline = () => viewTl
+          rangeStart = { rangeName: "cover", offset: CSS.px(0) }
+          rangeEnd = { rangeName: "cover", offset: CSS.px(span) }
+        } else {
+          const startY = anchorTop - viewH
+          const rs = Math.max(0, startY)
+          svStart = Math.min(1, Math.max(0, (rs - startY) / span))
+          makeTimeline = () => new ScrollTimeline({ source: root, axis: "block" })
+          rangeStart = CSS.px(rs)
+          rangeEnd = CSS.px(startY + span)
+        }
         try {
           const next = fallback.animate(
             [
               { transform: `translate3d(0, ${yAt(svStart)}px, 0)` },
               { transform: `translate3d(0, ${yAt(1)}px, 0)` },
             ],
-            {
-              timeline: new ScrollTimeline({ source: root, axis: "block" }),
-              rangeStart: CSS.px(rangeStart),
-              rangeEnd: CSS.px(startY + span),
-              fill: "both",
-              easing: "linear",
-            }
+            { timeline: makeTimeline(), rangeStart, rangeEnd, fill: "both", easing: "linear" }
           )
           // The white backing is switched on by the same compositor-driven timeline, so it can
           // never lag behind the gradient layer during fast momentum scrolling (a JS-driven
@@ -1150,28 +1187,43 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
                   { opacity: 1, offset: off(BACKING_SWITCH_AT) },
                   { opacity: 1, offset: 1 },
                 ],
-                {
-                  timeline: new ScrollTimeline({ source: root, axis: "block" }),
-                  rangeStart: CSS.px(rangeStart),
-                  rangeEnd: CSS.px(startY + span),
-                  fill: "both",
-                  easing: "linear",
-                }
+                { timeline: makeTimeline(), rangeStart, rangeEnd, fill: "both", easing: "linear" }
               )
             } catch {
               nextBack = null
             }
           }
-          if (anim) anim.cancel()
-          if (backAnim) backAnim.cancel()
+          // Cancelling the old animations before the new ones are ready drops the layer back to
+          // its base styles for a frame (gradient top = black, backing opacity 0). Keep them
+          // running underneath (the newer animation wins) and retire them once the new ones are
+          // live.
+          const prevAnim = anim
+          const prevBack = backAnim
           anim = next
           backAnim = nextBack
+          if (prevAnim || prevBack) {
+            Promise.allSettled([next.ready, nextBack ? nextBack.ready : null]).then(() => {
+              if (prevAnim) prevAnim.cancel()
+              if (prevBack) prevBack.cancel()
+            })
+          }
         } catch {
           return false
         }
         builtAnchor = anchorTop
         builtH = viewH
+        builtView = !!viewTl
+        builtPort = document.documentElement.clientHeight
+        window.__sunriseTimeline = builtView ? "view" : "scroll" // debug: read in Web Inspector
         return true
+      }
+
+      const build = () => {
+        const el = anchorRef.current
+        if (!el || !viewH) return false
+        const viewTl = makeViewTimeline(el)
+        if (viewTl && applyAnimations(el, viewTl)) return true
+        return applyAnimations(el, null)
       }
 
       const bmp = mountBentBitmap()
@@ -1195,6 +1247,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         let stillFrames = 0
         const check = () => {
           const currentY = window.scrollY
+          // Only scrolling is waited out. Layout-only changes (a list expanding or collapsing)
+          // rebuild promptly, so the gradient follows the anchor continuously instead of
+          // snapping to its new position once the animation ends. The old animation stays live
+          // until the new one is ready, so these frequent rebuilds don't flash.
           if (Math.abs(currentY - previousY) > 0.5) {
             previousY = currentY
             stillFrames = 0
@@ -1211,7 +1267,11 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           if (!el) return
           const top = el.getBoundingClientRect().top + window.scrollY
           const redrawn = bmp.update(false)
-          if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
+          // With a view timeline the anchor's position is tracked by the browser, so only a change of
+          // viewport size (e.g. the toolbar collapsing) needs a rebuild.
+          const portMoved = Math.abs(document.documentElement.clientHeight - builtPort) > 1
+          const anchorMoved = !builtView && Math.abs(top - builtAnchor) > 1
+          if (redrawn || anchorMoved || portMoved || Math.abs(viewH - builtH) > 1) build()
         }
         rebuildRaf = requestAnimationFrame(check)
       }
@@ -2211,7 +2271,7 @@ export default function Home() {
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] bg-white"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] max-lg:bg-[linear-gradient(to_bottom,rgba(255,255,255,0),#fff_45lvh)]"
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
