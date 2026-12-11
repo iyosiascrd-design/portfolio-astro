@@ -12,6 +12,7 @@ import {
   useSpring,
   useMotionValue,
   useTransform,
+  useInView,
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
@@ -1230,6 +1231,36 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   )
 }
 
+// The portrait starts fully clipped, so watching the clipped element itself is fragile: if the
+// browser treats a fully clipped box as "not intersecting", the reveal never fires and the
+// photo stays invisible. Watch the plain, unclipped wrapper instead, and load the image eagerly
+// (lazy-loading can skip an image inside a fully clipped parent).
+function AboutPortrait() {
+  const ref = useRef(null)
+  const inView = useInView(ref, { once: true, amount: 0.3 })
+  return (
+    <div ref={ref} className="w-[160px] h-[211px] md:w-[217px] md:h-[286px] lg:sticky lg:top-[120px]">
+      <motion.div
+        initial={false}
+        animate={{ clipPath: inView ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)" }}
+        transition={{ duration: 1.2, ease: SMOOTH_SLIDE_EASE }}
+        className="relative w-full h-full bg-[var(--bg-surface-light)] isolate overflow-hidden"
+      >
+        <motion.img
+          src="/portrait.webp"
+          alt="Iyosias Portrait"
+          loading="eager"
+          decoding="async"
+          initial={false}
+          animate={{ scale: inView ? 1 : 1.25 }}
+          transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
+          className="object-cover w-full h-full grayscale will-change-transform"
+        />
+      </motion.div>
+    </div>
+  )
+}
+
 const FILL_FROM_OPACITY = 0.18
 
 const FillWord = ({ word, progress, range }) => {
@@ -2069,27 +2100,7 @@ export default function Home() {
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
-              <div className="w-[160px] h-[211px] md:w-[217px] md:h-[286px] lg:sticky lg:top-[120px]">
-                <motion.div
-                  initial={{ clipPath: "inset(0% 0% 100% 0%)" }}
-                  whileInView={{ clipPath: "inset(0% 0% 0% 0%)" }}
-                  viewport={{ once: true, amount: 0.3 }}
-                  transition={{ duration: 1.2, ease: SMOOTH_SLIDE_EASE }}
-                  className="relative w-full h-full bg-[var(--bg-surface-light)] isolate overflow-hidden"
-                >
-                  <motion.img
-                    src="/portrait.webp"
-                    alt="Iyosias Portrait"
-                    loading="lazy"
-                    decoding="async"
-                    initial={{ scale: 1.25 }}
-                    whileInView={{ scale: 1 }}
-                    viewport={{ once: true, amount: 0.3 }}
-                    transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
-                    className="object-cover w-full h-full grayscale will-change-transform"
-                  />
-                </motion.div>
-              </div>
+              <AboutPortrait />
             </div>
 
             <div className="flex-1 flex flex-col w-full min-w-0">
