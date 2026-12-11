@@ -463,7 +463,9 @@ function SiteLayoutInternal() {
   const footerReveal = useMotionValue(0)
   const footerRevealSmooth = useSpring(footerReveal, { stiffness: 70, damping: 16, mass: 0.6, restDelta: 0.0005 })
   const glassScale = useTransform(footerRevealSmooth, [0, 1], [1.15, 1])
-  const footerVisibility = useTransform(footerReveal, (v) => (v > 0 ? "visible" : "hidden"))
+  // Always visible so Safari never re-tints the bottom bar when the footer toggles.
+  // (Main content has z-10 + solid bg, so the footer stays covered until revealed.)
+  const footerVisibility = "visible"
   const smoothHeaderFade = useSpring(headerFade, { stiffness: 320, damping: 32, mass: 0.45, restDelta: 0.001 })
 
   useLayoutEffect(() => {
@@ -540,10 +542,10 @@ function SiteLayoutInternal() {
             <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
           </TransitionMain>
 
-          <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100svh] pointer-events-none" />
+          <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
 
           <motion.footer
-            className="fixed bottom-0 left-0 z-0 flex flex-col justify-between w-full h-[100svh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[24px] md:pb-[136px] lg:pb-[24px] text-white overflow-hidden"
+            className="fixed bottom-0 left-0 z-0 flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
             style={{
               visibility: footerVisibility,
               backgroundColor: footerTheme.bg,
