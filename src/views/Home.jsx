@@ -625,10 +625,6 @@ const IS_IOS =
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 const PHONE_MAX_PIXELS = 2.2e6
 
-// Mobile browsers can flicker when a tall transformed gradient is composited
-// during scroll. Render the gradient once, then blit the relevant window into a
-// viewport-sized canvas. This avoids moving a very tall layer through Safari's
-// compositor and keeps the gradient in sync with the scroll position.
 function preferStillGradient() {
   if (typeof window === "undefined") return false
   if (IS_IOS) return true
@@ -1084,57 +1080,64 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    // Chromium mobile: copy a window of the still bitmap into the on-screen
-    // canvas. The canvas is only as tall as the stage, so Chrome never splits
-    // the gradient across texture tiles while it scrolls.
-    const createBlitLayer = () => {
+    // Mobile Safari: use the pre-rendered gradient as a CSS background on the
+    // viewport-sized sticky layer. The browser only paints the visible slice;
+    // no tall element is translated through the compositor while scrolling.
+    const createCssBackgroundLayer = () => {
+      if (!fallback) return null
       const bmp = mountBentBitmap({ attach: false })
       if (!bmp || !bmp.update(true)) {
         bmp?.destroy()
         return null
       }
-      const ctx = canvas.getContext("2d", { alpha: false })
-      if (!ctx) {
-        bmp.destroy()
-        return null
-      }
-      canvas.style.display = "block"
-      if (fallback) fallback.style.display = "none"
 
+      const white = fallback.firstElementChild
       let cssW = 0
       let cssH = 0
+      let bitmapHeight = 0
+      let bitmapUrl = ""
+
+      const refreshBitmap = () => {
+        bitmapHeight = bmp.height
+        bitmapUrl = bmp.canvas.toDataURL("image/png")
+        fallback.style.backgroundImage = `url("${bitmapUrl}")`
+        fallback.style.backgroundSize = `100% ${bitmapHeight}px`
+      }
+
+      canvas.style.display = "none"
+      fallback.style.display = "block"
+      fallback.style.transform = "none"
+      fallback.style.willChange = "auto"
+      fallback.style.backgroundColor = "#050505"
+      fallback.style.backgroundRepeat = "no-repeat"
+      fallback.style.backgroundPosition = "0px 0px"
+
       const resize = () => {
-        bmp.update(false)
+        const changed = bmp.update(false)
         const w = stage.clientWidth || window.innerWidth || 0
         const h = stage.clientHeight || viewH || 0
         if (!w || !h) return false
-        if (w === cssW && h === cssH && canvas.width > 0) return false
+        const dimensionsChanged = w !== cssW || h !== cssH
         cssW = w
         cssH = h
-        let dpr = window.devicePixelRatio || 1
-        dpr = Math.min(dpr, 4096 / w, 4096 / h)
-        canvas.width = Math.max(2, Math.round(w * dpr))
-        canvas.height = Math.max(2, Math.round(h * dpr))
-        return true
+        fallback.style.height = `${cssH}px`
+        if (white) white.style.top = `${bitmapHeight}px`
+        if (changed || dimensionsChanged || !bitmapUrl) refreshBitmap()
+        return changed || dimensionsChanged
       }
 
+      refreshBitmap()
+      resize()
+
       return {
-        sync: true,
+        sync: false,
         resize,
         paint(shift) {
-          if (!cssW || !cssH) return
-          const dpr = canvas.width / cssW
+          if (!cssW || !cssH || !bitmapHeight) return
+          const dpr = window.devicePixelRatio || 1
           const y = Math.round(-shift * viewH * dpr) / dpr
-          const bh = bmp.height
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-          ctx.fillStyle = "#050505"
-          ctx.fillRect(0, 0, cssW, cssH)
-          if (bh > 0) ctx.drawImage(bmp.canvas, 0, y, cssW, bh)
-          const whiteTop = y + bh
-          if (whiteTop < cssH) {
-            ctx.fillStyle = "#ffffff"
-            ctx.fillRect(0, whiteTop, cssW, cssH - whiteTop)
-          }
+          fallback.style.backgroundPosition = `0px ${y}px`
+          if (white) white.style.top = `${y + bitmapHeight}px`
         },
         destroy() {
           bmp.destroy()
@@ -1340,11 +1343,10 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const still = preferStillGradient()
-    // Use the viewport-sized bitmap blit on every mobile browser, including
-    // iOS Safari. The tall transformed fallback is retained only as a safety
-    // net if the 2D canvas cannot be created. Desktop keeps the live WebGL path.
+    // Mobile uses a viewport-sized CSS background; desktop retains WebGL.
+    // The tall transformed bitmap is only a last-resort setup fallback.
     const layer = still
-      ? createBlitLayer() || createFallbackLayer()
+      ? createCssBackgroundLayer() || createFallbackLayer()
       : createGlLayer() || createFallbackLayer()
     if (!layer) return
 
