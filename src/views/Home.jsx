@@ -602,29 +602,11 @@ const TickerSlide = memo(
     a.isClone === b.isClone
 )
 
-// ---------------------------------------------------------------------------
-// Sunrise transition
-//
-// One pre-rendered, dithered gradient bitmap sits on a single GPU layer inside
-// a sticky stage. Scrolling only moves that layer with a transform. Nothing is
-// redrawn while the page scrolls, which is what removes the flicker:
-//   - no WebGL / canvas redraw per frame
-//   - no layout or paint work in the scroll path
-//   - the bitmap is rebuilt only when the width or aspect really changes
-//     (iOS toolbar show/hide is ignored because the stage is sized in lvh)
-//   - where supported, a CSS scroll-driven animation moves the layer on the
-//     compositor thread, so it stays locked to the scroll position even if the
-//     main thread is busy. Elsewhere a passive scroll handler writes a single
-//     pixel-snapped translate3d.
-// On phones (< 768px) nothing scrolls the gradient at all: it is laid out once
-// as a static backdrop behind the services -> about hand-off and moves with the
-// page like any other element.
-// ---------------------------------------------------------------------------
-const BASE_SHIFT = -1.0 // gradient offset (in viewports) at progress 0
-const SPEED = 2.65 // viewports the gradient travels over the whole transition
-const BEND = 0.16 // how much the colour bands bow toward the edges
-const SCROLL_SPAN = 1.5 // viewports of scroll the transition lasts
-const V_MAX = 1.6 // gradient height in viewports
+const BASE_SHIFT = -1.0
+const SPEED = 2.65
+const BEND = 0.16
+const SCROLL_SPAN = 1.5
+const V_MAX = 1.6
 const STOPS = [
   [0.0, 5, 5, 5], [0.56, 5, 5, 5], [0.64, 8, 6, 5], [0.72, 17, 8, 4], [0.81, 48, 17, 5],
   [0.86, 92, 29, 8], [0.91, 140, 42, 12], [0.97, 205, 82, 34],
@@ -636,17 +618,16 @@ const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
 const BITMAP_MAX_PIXELS = 2.4e6
 const NOISE_SIZE = 1 << 18
-const STATIC_BELOW = 768 // px, viewports narrower than this get the static gradient
-const WHITE_AT = 1.46 // gradient position (in viewports) where it becomes pure white
-const IOS_BLEED = 160 // px the stage extends below the viewport on iOS
-const SCROLL_TIMELINE_ON_IOS = false // flip on once verified on a real iPhone
+const STATIC_BELOW = 768
+const WHITE_AT = 1.46
+const IOS_BLEED = 160
+const SCROLL_TIMELINE_ON_IOS = false
 const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
-// Smooth colour ramp (OKLab, monotone cubic) sampled into a lookup table.
 let lutCache = null
 function getLut() {
   if (lutCache) return lutCache
@@ -703,7 +684,6 @@ function getLut() {
     ]
     for (let c = 0; c < 3; c++) raw[i * 3 + c] = toSrgb(clamp01(rgb[c]))
   }
-  // Light box blur so the stops melt together.
   let src = raw
   const R = 40
   for (let pass = 0; pass < 3; pass++) {
@@ -724,8 +704,6 @@ function getLut() {
   return lutCache
 }
 
-// Triangular noise (+-1 level) used to dither the 8-bit gradient, plus how
-// strongly to apply it at each point of the ramp (none at the flat ends).
 let noiseCache = null
 function getNoise() {
   if (noiseCache) return noiseCache
@@ -772,7 +750,7 @@ const SUNRISE_CSS = `
   .sunrise-body { margin-top: calc(-100lvh - var(--sr-bleed, 0px)); }
   .sunrise-fill { height: 150lvh; }
   .sunrise-probe { height: 100lvh; }
-  .sunrise-root[data-mode="static"] .sunrise-fill { height: 1000lvh; }
+  .sunrise-root[data-mode="static"] .sunrise-fill { height: 1000vh; }
 }
 @keyframes sunrise-rise {
   from { transform: translate3d(0, var(--sr-y0, 100vh), 0); }
@@ -855,7 +833,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const progressAt = (y) => clamp01((viewH - (anchorTop - y)) / (viewH * SCROLL_SPAN))
     const yFor = (p) => -(BASE_SHIFT + SPEED * p) * viewH
 
-    // Scroll progress at which the header background turns light.
     const computeTone = () => {
       const headerCenter = window.innerWidth < 768 ? 36 : 47
       if (toneStep >= LUT_SIZE) {
@@ -870,12 +847,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
       const vStar = toneStep / lutScale
       toneP = (vStar - headerCenter / viewH - BASE_SHIFT) / SPEED
-      // static layout: the scroll offset at which the header sits on the light part
       toneY = staticTop() + vStar * viewH - headerCenter
     }
 
-    // Static layout: document-space top of the gradient, placed so it turns
-    // pure white exactly where the spacer ends and the about section starts.
     const staticTop = () => anchorTop + anchorH - WHITE_AT * viewH
 
     const syncLight = (light) => {
@@ -887,8 +861,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
     }
 
-    // Renders the gradient once. Resize + draw happen in the same task, so the
-    // browser never paints a cleared canvas.
     const paintBitmap = () => {
       const dpr = window.devicePixelRatio || 1
       const key = `${vw}|${viewH}|${dpr}`
@@ -955,7 +927,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       plane.style.setProperty("--sr-y1", `${yFor(1)}px`)
     }
 
-    // JS path: one pixel-snapped transform write, no layout reads.
     const paintJs = (p) => {
       const dpr = window.devicePixelRatio || 1
       const y = Math.round(yFor(p) * dpr) / dpr
@@ -974,7 +945,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       if (!useCssTimeline) paintJs(p)
     }
 
-    // Switches between the scroll-driven and the static layout.
     const applyMode = () => {
       root.dataset.mode = isStatic ? "static" : "dynamic"
       root.style.setProperty("--sr-bleed", isStatic ? "0px" : `${bleed}px`)
@@ -1904,15 +1874,9 @@ export default function Home() {
       <style>{`
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
-        /* From 60 viewport-heights below the top of About (by then the sunrise has
-           finished and is pure white) the section paints its own opaque white. The
-           Expertise rows no longer blend over the sticky gradient stage's layer, which
-           Safari flickers on. The first 60lvh stays transparent so the gradient still
-           shows through behind the About heading with no visible seam. */
-        #about { background: linear-gradient(to bottom, transparent 0, transparent 60vh, #fff 60vh); }
-        @supports (height: 100lvh) {
-          #about { background: linear-gradient(to bottom, transparent 0, transparent 60lvh, #fff 60lvh); }
-        }
+        /* Solid #ffffff on #about ensures no dark background shows around the
+           bottom safe-area/bar on iOS Safari while keeping the upper sunrise seam clean. */
+        #about { background: #ffffff; }
         #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
       `}</style>
       <SunriseTransition anchorRef={transitionRef} onHeaderTone={setHeaderLight}>
@@ -2144,4 +2108,3 @@ export default function Home() {
       </SunriseTransition>
     </div>
   )
-}
