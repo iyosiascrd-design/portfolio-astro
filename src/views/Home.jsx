@@ -624,6 +624,8 @@ const IS_IOS =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
 const PHONE_MAX_PIXELS = 2.2e6
+// Debug counters for the sunrise gradient; shown on screen when the URL has ?sunrisedebug
+const DBG = { layer: "", renders: 0, redraw: 0, refresh: 0, build: 0, ro: 0, resize: 0, resizeW: 0, vvResize: 0, last: "" }
 
 function preferStillGradient() {
   if (typeof window === "undefined") return false
@@ -757,6 +759,7 @@ const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
 ).join(", ")})`
 
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
+  DBG.renders++
   const [mounted, setMounted] = useState(false)
   useLayoutEffect(() => { setMounted(true) }, [])
   const isIos = mounted && IS_IOS
@@ -1029,6 +1032,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         if (!force && Math.abs(vw - lastVw) < 2 && Math.abs(viewH - lastVh) < 2) return false
         lastVw = vw
         lastVh = viewH
+        DBG.redraw++
+        DBG.last = `redraw vw=${vw} viewH=${viewH}`
 
         const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
         const depth = BEND * fit
@@ -1119,6 +1124,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       let bitmapUrl = ""
 
       const refreshBitmap = () => {
+        DBG.refresh++
         bitmapHeight = bmp.height
         bitmapUrl = bmp.canvas.toDataURL("image/png")
         fallback.style.backgroundImage = `url("${bitmapUrl}")`
@@ -1167,7 +1173,6 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const createScrollLayer = () => {
-      if (isIos) return null
       if (!fallback || !anchorRef?.current) return null
       if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
       if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
@@ -1270,6 +1275,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       }
 
       const build = () => {
+        DBG.build++
         const el = anchorRef.current
         if (!el) return false
         measureView()
@@ -1322,7 +1328,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         rebuildRaf = requestAnimationFrame(check)
       }
 
-      const ro = new ResizeObserver(scheduleStableRebuild)
+      const ro = new ResizeObserver(() => { DBG.ro++; scheduleStableRebuild() })
       ro.observe(document.documentElement)
 
       return {
@@ -1366,10 +1372,37 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const still = preferStillGradient()
     // Mobile uses a viewport-sized CSS background; desktop retains WebGL.
     // The tall transformed bitmap is only a last-resort setup fallback.
+    // iOS 26+ (Safari 26) supports scroll-driven animations, so the gradient is moved by the
+    // compositor with no JS in the scroll path. Older iOS falls back to the CSS background layer.
+    const pick = (name, make) => {
+      const l = make()
+      if (l) DBG.layer = name
+      return l
+    }
     const layer = still
-      ? createCssBackgroundLayer() || createFallbackLayer()
-      : createGlLayer() || createFallbackLayer()
+      ? pick("scroll-timeline", createScrollLayer) || pick("css-bg", createCssBackgroundLayer) || pick("transform", createFallbackLayer)
+      : pick("webgl", createGlLayer) || pick("transform", createFallbackLayer)
     if (!layer) return
+
+    let dbgEl = null
+    let dbgTimer = 0
+    const onVv = () => { DBG.vvResize++ }
+    if (typeof location !== "undefined" && location.search.includes("sunrisedebug")) {
+      dbgEl = document.createElement("pre")
+      dbgEl.style.cssText =
+        "position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;font:10px/1.35 ui-monospace,monospace;color:#7CFC9A;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none;white-space:pre"
+      document.body.appendChild(dbgEl)
+      window.visualViewport?.addEventListener("resize", onVv)
+      dbgTimer = window.setInterval(() => {
+        dbgEl.textContent =
+          `layer ${DBG.layer}  timeline ${window.__sunriseTimeline || "-"}\n` +
+          `renders ${DBG.renders}  redraw ${DBG.redraw}  refresh ${DBG.refresh}\n` +
+          `build ${DBG.build}  ro ${DBG.ro}\n` +
+          `resize ${DBG.resize}  resizeW ${DBG.resizeW}  vvResize ${DBG.vvResize}\n` +
+          `innerH ${window.innerHeight}  stageH ${stage.clientHeight}  viewH ${viewH}\n` +
+          `${DBG.last}`
+      }, 200)
+    }
 
     const render = (sv) => {
       const { shift, bottomDepth, topDepth } = computeParams(sv)
@@ -1401,7 +1434,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
     let resizeW = window.innerWidth
     const onResize = () => {
+      DBG.resize++
       if (preferStillGradient() && window.innerWidth === resizeW) return
+      DBG.resizeW++
       resizeW = window.innerWidth
       measureView()
       layer.resize(false)
@@ -1414,6 +1449,11 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       if (raf) cancelAnimationFrame(raf)
       unsubscribe()
       window.removeEventListener("resize", onResize)
+      if (dbgEl) {
+        clearInterval(dbgTimer)
+        window.visualViewport?.removeEventListener("resize", onVv)
+        dbgEl.remove()
+      }
       layer.destroy()
     }
   }, [travel, epoch, anchorRef, mounted, isIos, bleed])
