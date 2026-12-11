@@ -947,10 +947,35 @@ const FillWord = ({ word, progress, range }) => {
   return <motion.span style={{ opacity }}>{word}</motion.span>
 }
 
-// Words turn from light grey to black as you scroll, as one sequence across all paragraphs.
-function ScrollWords({ blocks }) {
+// Safari's compositor can flicker when hundreds of individual word layers receive
+// scroll-linked opacity updates. Keep the progressive fill on other browsers, but
+// render the About copy as normal text in Safari/WebKit for stable native scrolling.
+const isSafariWebKit = () => {
+  if (typeof navigator === "undefined") return false
+  const ua = navigator.userAgent || ""
+  const isAppleWebKit = /AppleWebKit/i.test(ua)
+  const isOtherBrowser = /Chrome|Chromium|CriOS|FxiOS|Edg|OPR|SamsungBrowser|Android/i.test(ua)
+  return isAppleWebKit && !isOtherBrowser
+}
+
+function PlainScrollWords({ blocks }) {
+  return (
+    <div>
+      {blocks.map((block, b) => (
+        <p key={b} className={block.className}>
+          {block.text}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function AnimatedScrollWords({ blocks }) {
   const ref = useRef(null)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.5"] })
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start 0.85", "end 0.5"],
+  })
   const words = blocks.map((b) => b.text.split(" "))
   const total = words.reduce((sum, w) => sum + w.length, 0)
   let index = 0
@@ -963,13 +988,27 @@ function ScrollWords({ blocks }) {
             const i = index++
             return (
               <React.Fragment key={w}>
-                <FillWord word={word} progress={scrollYProgress} range={[i / total, (i + 1) / total]} />{" "}
+                <FillWord
+                  word={word}
+                  progress={scrollYProgress}
+                  range={[i / total, (i + 1) / total]}
+                />{" "}
               </React.Fragment>
             )
           })}
         </p>
       ))}
     </div>
+  )
+}
+
+function ScrollWords({ blocks }) {
+  // Avoid creating hundreds of scroll-bound opacity animations on Safari/WebKit.
+  // The text stays fully legible and scrolls as ordinary, non-composited text.
+  return isSafariWebKit() ? (
+    <PlainScrollWords blocks={blocks} />
+  ) : (
+    <AnimatedScrollWords blocks={blocks} />
   )
 }
 
