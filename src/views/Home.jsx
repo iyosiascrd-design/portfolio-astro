@@ -778,10 +778,8 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const [epoch, setEpoch] = useState(0)
   const { scrollY } = useScroll()
   const travel = useMotionValue(0)
-  // Static white backing under the moving gradient layer. Once the layer's top has passed the
-  // top of the screen (travel ~0.40) it fully covers the stage, so the backing is invisible; it
-  // only shows if Safari is late painting the layer's lower tiles, so the dark base never flashes.
-  const backingOpacity = useTransform(travel, [0.4, 0.43], [0, 1])
+  // The backing is controlled by exactly one scroll driver: ScrollTimeline when available,
+  // otherwise the same render pass that updates the fallback/WebGL gradient.
 
   useEffect(() => {
     let anchorTop = 0
@@ -1085,6 +1083,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
       const root = document.scrollingElement || document.documentElement
       let anim = null
       let backAnim = null
+      if (backing) backing.style.opacity = "0"
       let builtAnchor = NaN
       let builtH = 0
 
@@ -1172,6 +1171,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       return {
         sync: true,
+        get controlsBacking() { return !!backAnim },
         resize: () => {
           const redrawn = bmp.update(false)
           if (redrawn) build()
@@ -1220,6 +1220,12 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const render = (sv) => {
       const { shift, bottomDepth, topDepth } = computeParams(sv)
       layer.paint(shift, topDepth, bottomDepth)
+      // Do not let Framer Motion and WAAPI write the same opacity property. The compositor
+      // timeline owns it when present; otherwise update it alongside the gradient frame.
+      if (backing && !layer.controlsBacking) {
+        const backingProgress = Math.max(0, Math.min(1, (sv - 0.4) / 0.03))
+        backing.style.opacity = String(backingProgress)
+      }
       syncHeaderTone(shift)
     }
 
@@ -1271,13 +1277,9 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         style={{
           height: `calc(100lvh + ${bleed}px)`,
           isolation: "isolate",
-          transform: "translateZ(0)",
-          WebkitTransform: "translateZ(0)",
-          backfaceVisibility: "hidden",
-          WebkitBackfaceVisibility: "hidden",
         }}
       >
-        <motion.div ref={backingRef} aria-hidden="true" style={{ opacity: backingOpacity }} className="absolute inset-0 bg-white" />
+        <div ref={backingRef} aria-hidden="true" className="absolute inset-0 bg-white" style={{ opacity: 0 }} />
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
           ref={fallbackRef}
