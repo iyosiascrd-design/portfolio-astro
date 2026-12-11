@@ -278,7 +278,6 @@ const EXPERTISE_CURSOR = {
 }
 const EXPERTISE_SHIFT = 0
 const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
-const SITE_SECONDARY_GREY = "#8a8a8a"
 const EXP_DIM_TITLE = 1
 const EXP_DIM_COPY = 1
 const EXP_DIM_TOOLS = 1
@@ -1065,6 +1064,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     }
 
     const createScrollLayer = () => {
+      if (isIos) return null
       if (!fallback || !anchorRef?.current) return null
       if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
       if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
