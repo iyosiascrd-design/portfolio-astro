@@ -772,6 +772,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const fallbackRef = useRef(null)
+  const backingRef = useRef(null)
   const toneRef = useRef(onHeaderTone)
   toneRef.current = onHeaderTone
   const [epoch, setEpoch] = useState(0)
@@ -820,6 +821,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
     const stage = stageRef.current
     const canvas = canvasRef.current
     const fallback = fallbackRef.current
+    const backing = backingRef.current
     if (!stage || !canvas) return
 
     const lut = buildLut()
@@ -1082,6 +1084,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
 
       const root = document.scrollingElement || document.documentElement
       let anim = null
+      let backAnim = null
       let builtAnchor = NaN
       let builtH = 0
 
@@ -1109,8 +1112,36 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
               easing: "linear",
             }
           )
+          // The white backing is switched on by the same compositor-driven timeline, so it can
+          // never lag behind the gradient layer during fast momentum scrolling (a JS-driven
+          // opacity does, and that lag is what showed the dark base for a frame).
+          let nextBack = null
+          if (backing) {
+            try {
+              const off = (v) => Math.min(1, Math.max(0, (v - svStart) / (1 - svStart)))
+              nextBack = backing.animate(
+                [
+                  { opacity: 0, offset: 0 },
+                  { opacity: 0, offset: off(0.4) },
+                  { opacity: 1, offset: off(0.43) },
+                  { opacity: 1, offset: 1 },
+                ],
+                {
+                  timeline: new ScrollTimeline({ source: root, axis: "block" }),
+                  rangeStart: CSS.px(rangeStart),
+                  rangeEnd: CSS.px(startY + span),
+                  fill: "both",
+                  easing: "linear",
+                }
+              )
+            } catch {
+              nextBack = null
+            }
+          }
           if (anim) anim.cancel()
+          if (backAnim) backAnim.cancel()
           anim = next
+          backAnim = nextBack
         } catch {
           return false
         }
@@ -1150,6 +1181,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
         destroy() {
           ro.disconnect()
           if (anim) anim.cancel()
+          if (backAnim) backAnim.cancel()
           bmp.destroy()
         },
       }
@@ -1245,7 +1277,7 @@ function SunriseTransition({ children, anchorRef, onHeaderTone }) {
           WebkitBackfaceVisibility: "hidden",
         }}
       >
-        <motion.div aria-hidden="true" style={{ opacity: backingOpacity }} className="absolute inset-0 bg-white" />
+        <motion.div ref={backingRef} aria-hidden="true" style={{ opacity: backingOpacity }} className="absolute inset-0 bg-white" />
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
           ref={fallbackRef}
