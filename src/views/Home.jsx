@@ -631,23 +631,6 @@ const STOPS = [
 const V_MAX = 1.6
 const LUT_SIZE = 2048
 const HEADER_TONE_THRESHOLD = 0.55
-const MAX_PIXELS = 6e6
-// iPhone/iPad draw the gradient with plain CSS (no bend, no dither): a WebGL canvas inside a
-// sticky layer can't keep up with Safari's momentum scrolling and flashes on fast scrolls,
-// while a CSS transform stays in step. Set to false to go back to the WebGL gradient.
-const CSS_GRADIENT_ON_IOS = true
-const IS_IOS =
-  typeof navigator !== "undefined" &&
-  (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-
-// Safari's ScrollTimeline/WAAPI implementation can intermittently reset a scroll-linked
-// animation to a keyframe during momentum scrolling. Keep Safari on the deterministic
-// bitmap + scroll-value path instead of handing the gradient to ScrollTimeline.
-const IS_SAFARI =
-  typeof navigator !== "undefined" &&
-  /Safari/i.test(navigator.userAgent) &&
-  !/(Chrome|Chromium|CriOS|Edg|OPR|FxiOS|Firefox)/i.test(navigator.userAgent)
-const PHONE_MAX_PIXELS = 2.2e6 // phones: keeps the full-screen gradient shader cheap enough to hold 60fps
 
 // Float (0..1) colour ramp, smoothed. Kept as float all the way to the GPU so there is no 8-bit
 // quantisation before dithering - that quantisation is what creates visible bands.
@@ -726,583 +709,220 @@ function buildLut() {
   return src
 }
 
-const VERT_SHADER = `#version 300 es
-in vec2 aPos;
-void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
-`
-
-const FRAG_SHADER = `#version 300 es
-precision highp float;
-uniform sampler2D uLut;
-uniform vec2 uRes;
-uniform float uShift;
-uniform float uTopDepth;
-uniform float uBottomDepth;
-out vec4 outColor;
-
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-void main() {
-  float nx = gl_FragCoord.x / uRes.x;
-  float t = 1.0 - gl_FragCoord.y / uRes.y;
-  float dx = nx - 0.5;
-  float arc = 1.0 - 4.0 * dx * dx;
-  float vb = t + uShift;
-
-  float w = clamp((1.0 - vb) / 0.6, 0.0, 1.0);
-  float m = w * w * (3.0 - 2.0 * w);
-  float depth = mix(uBottomDepth, uTopDepth, m);
-
-  float vv = clamp((vb - depth * arc) / 1.6, 0.0, 1.0);
-  vec3 col = texture(uLut, vec2((vv * 2047.0 + 0.5) / 2048.0, 0.5)).rgb;
-
-  // Independent triangular-PDF dither per channel (+-1 LSB), at physical pixel resolution.
-  // Independent channels matter: R, G and B step at different positions in the dark ramp, so a
-  // shared luminance-only noise leaves visible hue-shifted bands.
-  vec2 p = gl_FragCoord.xy;
-  vec3 n = vec3(
-    hash12(p) + hash12(p + vec2(19.7, 43.1)),
-    hash12(p + vec2(71.3, 11.9)) + hash12(p + vec2(5.1, 97.7)),
-    hash12(p + vec2(53.9, 29.3)) + hash12(p + vec2(83.3, 61.7))
-  ) - 1.0;
-  float fade = smoothstep(0.06, 0.11, vv) * (1.0 - smoothstep(0.95, 0.985, vv));
-  col += (n / 255.0) * fade;
-
-  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-}
-`
-
-const FALLBACK_GRADIENT = `linear-gradient(to bottom, ${STOPS.map(
-  (s) => `rgb(${s[1]},${s[2]},${s[3]}) ${((s[0] / V_MAX) * 100).toFixed(2)}%`
-).join(", ")})`
-
 function SunriseTransition({ children, anchorRef, onHeaderTone }) {
-  // iOS Safari shows page content below 100lvh, behind its floating toolbar. Let the sticky
-  // stage bleed past it so the dark base never peeks out there. Gradient maths ignores the bleed.
-  const bleed = CSS_GRADIENT_ON_IOS && IS_IOS ? 160 : 0
+  // Keep the sticky surface underneath Safari's expanding/collapsing browser chrome.
+  const IS_IOS_DEVICE =
+    typeof navigator !== "undefined" &&
+    (/iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+  const bleed = IS_IOS_DEVICE ? 160 : 0
+
   const stageRef = useRef(null)
+  const trackRef = useRef(null)
   const canvasRef = useRef(null)
-  const fallbackRef = useRef(null)
-  const toneRef = useRef(onHeaderTone)
-  toneRef.current = onHeaderTone
-  const [epoch, setEpoch] = useState(0)
-  const { scrollY } = useScroll()
-  const travel = useMotionValue(0)
-  // One visual layer owns the complete sunrise ramp. There is no separate white backing
-  // layer to blend against the gradient during momentum scrolling.
-
-  useEffect(() => {
-    let anchorTop = 0
-    let vh = 0
-
-    const measure = () => {
-      const el = anchorRef?.current
-      vh = (stageRef.current?.clientHeight || 0) - bleed
-      if (vh <= 0) vh = window.innerHeight || 800
-      if (el) anchorTop = el.getBoundingClientRect().top + window.scrollY
-    }
-    const update = (y) => {
-      if (!vh) return
-      const progress = (vh - (anchorTop - y)) / (vh * 1.5)
-      travel.set(Math.max(0, Math.min(1, progress)))
-    }
-    const remeasure = () => {
-      measure()
-      update(window.scrollY)
-    }
-
-    remeasure()
-    const unsubscribe = scrollY.on("change", update)
-    const ro = new ResizeObserver(remeasure)
-    ro.observe(document.documentElement)
-    window.addEventListener("resize", remeasure)
-    window.addEventListener("load", remeasure)
-    return () => {
-      unsubscribe()
-      ro.disconnect()
-      window.removeEventListener("resize", remeasure)
-      window.removeEventListener("load", remeasure)
-    }
-  }, [anchorRef, scrollY, travel])
+  const toneCallbackRef = useRef(onHeaderTone)
+  toneCallbackRef.current = onHeaderTone
 
   useEffect(() => {
     const stage = stageRef.current
+    const track = trackRef.current
     const canvas = canvasRef.current
-    const fallback = fallbackRef.current
-    if (!stage || !canvas) return
+    const anchor = anchorRef?.current
+    const ctx = canvas?.getContext("2d", { alpha: false, desynchronized: true })
+    if (!stage || !track || !canvas || !ctx || !anchor) return
 
     const lut = buildLut()
-    const lutScale = (LUT_SIZE - 1) / V_MAX
+    const lutMax = LUT_SIZE - 1
+    const BITMAP_MAX_PIXELS = 2.4e6
+    let viewportHeight = 0
+    let anchorTop = 0
+    let arcDepth = 0
+    let lastBitmapKey = ""
+    let rafId = 0
+    let resizeRaf = 0
+    let lastTone = null
     let disposed = false
-    let lastLight = null
-    let viewH = 0
 
-    const measureView = () => {
-      viewH = stage.clientHeight - bleed
-      if (viewH <= 0) viewH = window.innerHeight || 800
+    const smooth = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+      return t * t * (3 - 2 * t)
     }
-    measureView()
+
+    // This is the same parabolic arc used by the original fragment shader:
+    // arc = 1 - 4 * (x - .5)^2. It is baked once, never recalculated on scroll.
+    const paintBentBitmap = () => {
+      const vw = Math.max(1, window.innerWidth || 390)
+      viewportHeight = Math.max(1, stage.clientHeight - bleed || window.innerHeight || 800)
+      const fit = Math.min(1, Math.max(0.45, vw / viewportHeight / 1.6))
+      arcDepth = BEND * fit
+
+      const cssHeight = Math.ceil((V_MAX + arcDepth) * viewportHeight)
+      const dpr = window.devicePixelRatio || 1
+      const bitmapKey = `${vw}:${viewportHeight}:${dpr}`
+      if (bitmapKey === lastBitmapKey) return
+      lastBitmapKey = bitmapKey
+      const scale = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * cssHeight)))
+      const width = Math.max(2, Math.round(vw * scale))
+      const height = Math.max(2, Math.round(cssHeight * scale))
+
+      canvas.width = width
+      canvas.height = height
+      canvas.style.width = "100%"
+      canvas.style.height = `${cssHeight}px`
+      // Track must include the white tail, otherwise `contain: paint` clips it away and the
+      // dark stage background shows through once the sunrise has scrolled up.
+      const whiteHeight = Math.max(viewportHeight * 1.2, 1)
+      track.style.height = `${cssHeight - 1 + whiteHeight}px`
+
+      const image = ctx.createImageData(width, height)
+      const pixels = image.data
+      const arcByColumn = new Float32Array(width)
+      for (let x = 0; x < width; x++) {
+        const dx = (x + 0.5) / width - 0.5
+        arcByColumn[x] = arcDepth * (1 - 4 * dx * dx)
+      }
+
+      // Stable deterministic triangular dither avoids visible banding without animation noise.
+      let seed = 0x9e3779b9 | 0
+      const random = () => {
+        seed ^= seed << 13
+        seed ^= seed >>> 17
+        seed ^= seed << 5
+        return (seed >>> 0) / 4294967296
+      }
+
+      const uScale = cssHeight / viewportHeight / height
+      let offset = 0
+      for (let y = 0; y < height; y++) {
+        const u = (y + 0.5) * uScale
+        for (let x = 0; x < width; x++, offset += 4) {
+          let value = (u - arcByColumn[x]) / V_MAX
+          value = Math.max(0, Math.min(1, value))
+          const lutIndex = Math.min(lutMax, Math.max(0, (value * lutMax + 0.5) | 0)) * 3
+          let red = lut[lutIndex] * 255
+          let green = lut[lutIndex + 1] * 255
+          let blue = lut[lutIndex + 2] * 255
+          if (value > 0.06 && value < 0.985) {
+            const fade = smooth(0.06, 0.11, value) * (1 - smooth(0.95, 0.985, value))
+            red += (random() + random() - 1) * fade
+            green += (random() + random() - 1) * fade
+            blue += (random() + random() - 1) * fade
+          }
+          pixels[offset] = red
+          pixels[offset + 1] = green
+          pixels[offset + 2] = blue
+          pixels[offset + 3] = 255
+        }
+      }
+      ctx.putImageData(image, 0, 0)
+
+      // White continues below the baked gradient, exactly as in the original transition.
+      const white = track.querySelector("[data-sunrise-white]")
+      if (white) {
+        white.style.top = `${cssHeight - 1}px`
+        white.style.height = `${whiteHeight}px`
+      }
+    }
+
+    const measure = () => {
+      viewportHeight = Math.max(1, stage.clientHeight - bleed || window.innerHeight || 800)
+      anchorTop = anchor.getBoundingClientRect().top + window.scrollY
+    }
 
     const syncHeaderTone = (shift) => {
-      const notify = toneRef.current
-      if (typeof notify !== "function") return
+      const notify = toneCallbackRef.current
+      if (typeof notify !== "function" || !viewportHeight) return
       const headerCenter = window.innerWidth < 768 ? 36 : 47
-      const vv = headerCenter / viewH + shift
-      const k = vv <= 0 ? 0 : vv >= V_MAX ? LUT_SIZE - 1 : (vv * lutScale) | 0
-      const lum = 0.2126 * lut[k * 3] + 0.7152 * lut[k * 3 + 1] + 0.0722 * lut[k * 3 + 2]
-      const light = lum > HEADER_TONE_THRESHOLD
-      if (light !== lastLight) {
-        lastLight = light
-        notify(light)
+      const normalized = Math.max(0, Math.min(V_MAX, headerCenter / viewportHeight + shift))
+      const index = Math.min(lutMax, Math.max(0, Math.round((normalized / V_MAX) * lutMax))) * 3
+      const luminance =
+        0.2126 * lut[index] + 0.7152 * lut[index + 1] + 0.0722 * lut[index + 2]
+      const isLight = luminance > HEADER_TONE_THRESHOLD
+      if (isLight !== lastTone) {
+        lastTone = isLight
+        notify(isLight)
       }
     }
 
-    const computeParams = (sv) => {
-      // Full arc on landscape screens, flatter on narrow ones so it never looks steep.
-      const fit = Math.min(1, Math.max(0.45, window.innerWidth / viewH / 1.6))
-      return {
-        shift: BASE_SHIFT + SPEED * sv,
-        bottomDepth: BEND * fit,
-        topDepth: TOP_BEND * fit,
-      }
-    }
-
-    const createGlLayer = () => {
-      let gl = null
-      try {
-        gl = canvas.getContext("webgl2", {
-          alpha: false,
-          antialias: false,
-          depth: false,
-          stencil: false,
-          // Safari clears the canvas after each composite; if a scroll frame is composited
-          // before the next draw, the gradient flashes. Keeping the buffer avoids that.
-          preserveDrawingBuffer: true,
-        })
-      } catch {
-        gl = null
-      }
-      if (!gl) return null
-
-      const compile = (type, src) => {
-        const sh = gl.createShader(type)
-        gl.shaderSource(sh, src)
-        gl.compileShader(sh)
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-          gl.deleteShader(sh)
-          return null
-        }
-        return sh
-      }
-      const vs = compile(gl.VERTEX_SHADER, VERT_SHADER)
-      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SHADER)
-      const prog = vs && fs ? gl.createProgram() : null
-      if (!prog) return null
-      gl.attachShader(prog, vs)
-      gl.attachShader(prog, fs)
-      gl.linkProgram(prog)
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-      gl.useProgram(prog)
-
-      const buf = gl.createBuffer()
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-        gl.STATIC_DRAW
-      )
-      const aPos = gl.getAttribLocation(prog, "aPos")
-      gl.enableVertexAttribArray(aPos)
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
-
-      const rgba = new Float32Array(LUT_SIZE * 4)
-      for (let i = 0; i < LUT_SIZE; i++) {
-        rgba[i * 4] = lut[i * 3]
-        rgba[i * 4 + 1] = lut[i * 3 + 1]
-        rgba[i * 4 + 2] = lut[i * 3 + 2]
-        rgba[i * 4 + 3] = 1
-      }
-      const lutTex = gl.createTexture()
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, lutTex)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, rgba)
-
-      const uRes = gl.getUniformLocation(prog, "uRes")
-      const uShift = gl.getUniformLocation(prog, "uShift")
-      const uTopDepth = gl.getUniformLocation(prog, "uTopDepth")
-      const uBottomDepth = gl.getUniformLocation(prog, "uBottomDepth")
-      gl.uniform1i(gl.getUniformLocation(prog, "uLut"), 0)
-
-      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS)
-      const limit = Math.min(dims[0], dims[1], 4096)
-      let W = 0
-      let lastW = 0
-      let lastH = 0
-
-      // 1 canvas pixel == 1 physical pixel, so the dither grain is never resampled/blurred.
-      const resize = (force) => {
-        const vw = window.innerWidth || 1280
-        if (!force && W > 0 && Math.abs(vw - lastW) < 2 && Math.abs(viewH - lastH) < 2) return false
-        lastW = vw
-        lastH = viewH
-        let dpr = window.devicePixelRatio || 1
-        dpr = Math.min(dpr, Math.sqrt((vw < 768 ? PHONE_MAX_PIXELS : MAX_PIXELS) / (vw * viewH)))
-        const k = Math.min(1, limit / (Math.max(vw, viewH) * dpr))
-        W = Math.max(2, Math.round(vw * dpr * k))
-        const H = Math.max(2, Math.round(viewH * dpr * k))
-        canvas.width = W
-        canvas.height = H
-        gl.viewport(0, 0, W, H)
-        gl.uniform2f(uRes, W, H)
-        return true
-      }
-
-      const onLost = (e) => e.preventDefault()
-      const onRestored = () => {
-        if (!disposed) setEpoch((n) => n + 1)
-      }
-      canvas.addEventListener("webglcontextlost", onLost)
-      canvas.addEventListener("webglcontextrestored", onRestored)
-
-      return {
-        resize,
-        paint(shift, topDepth, bottomDepth) {
-          gl.uniform1f(uShift, shift)
-          gl.uniform1f(uTopDepth, topDepth)
-          gl.uniform1f(uBottomDepth, bottomDepth)
-          gl.drawArrays(gl.TRIANGLES, 0, 6)
-        },
-        destroy() {
-          canvas.removeEventListener("webglcontextlost", onLost)
-          canvas.removeEventListener("webglcontextrestored", onRestored)
-          gl.deleteTexture(lutTex)
-          gl.deleteBuffer(buf)
-          gl.deleteProgram(prog)
-          gl.deleteShader(vs)
-          gl.deleteShader(fs)
-        },
-      }
-    }
-
-    // The arc (BEND) is constant while scrolling (TOP_BEND === BEND), so the whole bent gradient
-    // is one static image that only needs to slide. Bake it once into a 2D canvas using the same
-    // maths as the WebGL shader (same LUT, same arc, same dither) and move it with a transform.
-    const BITMAP_MAX_PIXELS = 2.4e6
-    const mountBentBitmap = () => {
-      if (!fallback) return null
-      const own = document.createElement("canvas")
-      const ctx = own.getContext("2d")
-      if (!ctx) return null
-      own.setAttribute("aria-hidden", "true")
-      own.style.cssText = "position:absolute;left:0;top:0;width:100%;display:block;pointer-events:none"
-      fallback.insertBefore(own, fallback.firstChild)
-      fallback.style.background = "none"
-
-      let lastVw = 0
-      let lastVh = 0
-      const smooth = (a, b, x) => {
-        const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-        return t * t * (3 - 2 * t)
-      }
-
-      const update = (force) => {
-        const vw = window.innerWidth || 390
-        if (!force && Math.abs(vw - lastVw) < 2 && Math.abs(viewH - lastVh) < 2) return false
-        lastVw = vw
-        lastVh = viewH
-
-        const fit = Math.min(1, Math.max(0.45, vw / viewH / 1.6))
-        const depth = BEND * fit
-        const rows = V_MAX + depth // gradient rows, in screen heights
-        const hCss = Math.ceil(rows * viewH)
-        const dpr = window.devicePixelRatio || 1
-        const sc = Math.min(dpr, Math.sqrt(BITMAP_MAX_PIXELS / (vw * hCss)))
-        const W = Math.max(2, Math.round(vw * sc))
-        const H = Math.max(2, Math.round(hCss * sc))
-
-        own.width = W
-        own.height = H
-        own.style.height = `${hCss}px`
-        fallback.style.height = `${hCss}px`
-
-        const img = ctx.createImageData(W, H)
-        const d = img.data
-        const arcT = new Float32Array(W)
-        for (let x = 0; x < W; x++) {
-          const dx = (x + 0.5) / W - 0.5
-          arcT[x] = depth * (1 - 4 * dx * dx)
-        }
-        let seed = 0x9e3779b9 | 0
-        const rnd = () => {
-          seed ^= seed << 13
-          seed ^= seed >>> 17
-          seed ^= seed << 5
-          return (seed >>> 0) / 4294967296
-        }
-        const uScale = hCss / viewH / H
-        const lutMax = LUT_SIZE - 1
-        let o = 0
-        for (let y = 0; y < H; y++) {
-          const u = (y + 0.5) * uScale
-          for (let x = 0; x < W; x++, o += 4) {
-            let vv = (u - arcT[x]) / V_MAX
-            vv = vv < 0 ? 0 : vv > 1 ? 1 : vv
-            const k = ((vv * lutMax + 0.5) | 0) * 3
-            let r = lut[k] * 255
-            let g = lut[k + 1] * 255
-            let b = lut[k + 2] * 255
-            if (vv > 0.06 && vv < 0.985) {
-              const fade = smooth(0.06, 0.11, vv) * (1 - smooth(0.95, 0.985, vv))
-              r += (rnd() + rnd() - 1) * fade
-              g += (rnd() + rnd() - 1) * fade
-              b += (rnd() + rnd() - 1) * fade
-            }
-            d[o] = r
-            d[o + 1] = g
-            d[o + 2] = b
-            d[o + 3] = 255
-          }
-        }
-        ctx.putImageData(img, 0, 0)
-        return true
-      }
-
-      return {
-        update,
-        destroy() {
-          own.remove()
-          fallback.style.background = FALLBACK_GRADIENT
-          fallback.style.height = `${V_MAX * 100}lvh`
-        },
-      }
-    }
-
-    // Scroll-linked on the compositor (Safari 26+, Chrome 115+). The gradient's transform is
-    // bound to the scroll offset by the browser itself, so it can never lag behind or jump
-    // during momentum scrolling, which a JS-written transform cannot guarantee on iOS.
-    const createScrollLayer = () => {
-      if (!fallback || !anchorRef?.current) return null
-      if (typeof ScrollTimeline === "undefined" || typeof fallback.animate !== "function") return null
-      if (typeof CSS === "undefined" || typeof CSS.px !== "function") return null
-
-      const root = document.scrollingElement || document.documentElement
-      let anim = null
-      let builtAnchor = NaN
-      let builtH = 0
-
-      const yAt = (sv) => (-(BASE_SHIFT + SPEED * sv) * viewH).toFixed(2)
-
-      const build = () => {
-        const el = anchorRef.current
-        if (!el || !viewH) return false
-        const anchorTop = el.getBoundingClientRect().top + window.scrollY
-        const span = viewH * 1.5
-        const startY = anchorTop - viewH
-        const rangeStart = Math.max(0, startY)
-        const svStart = Math.min(1, Math.max(0, (rangeStart - startY) / span))
-        try {
-          const next = fallback.animate(
-            [
-              { transform: `translate3d(0, ${yAt(svStart)}px, 0)` },
-              { transform: `translate3d(0, ${yAt(1)}px, 0)` },
-            ],
-            {
-              timeline: new ScrollTimeline({ source: root, axis: "block" }),
-              rangeStart: CSS.px(rangeStart),
-              rangeEnd: CSS.px(startY + span),
-              fill: "both",
-              easing: "linear",
-            }
-          )
-          // Keep the old animations running until the new ones have a start time. Cancelling
-          // them first leaves a frame where the layer has no animation at all (or a pending one
-          // sitting at its first keyframe), and that frame is the flash.
-          const prevAnim = anim
-          anim = next
-          const dropPrev = () => {
-            if (prevAnim) prevAnim.cancel()
-          }
-          next.ready.then(dropPrev, dropPrev)
-        } catch {
-          return false
-        }
-        builtAnchor = anchorTop
-        builtH = viewH
-        return true
-      }
-
-      const bmp = mountBentBitmap()
-      if (!bmp) return null
-      bmp.update(true)
-      if (!build()) {
-        bmp.destroy()
-        return null
-      }
-      canvas.style.display = "none"
-      fallback.style.display = "block"
-
-      // Safari can report document/viewport resize observations while momentum scrolling.
-      // Rebuilding a ScrollTimeline during that motion cancels and replaces its compositor
-      // animation mid-scroll, which can flash the gradient for a frame. Wait until scrollY has
-      // been still for two frames before measuring and rebuilding the timeline.
-      let rebuildRaf = 0
-      const scheduleStableRebuild = () => {
-        if (rebuildRaf) return
-        let previousY = window.scrollY
-        let previousH = root.scrollHeight
-        let stillFrames = 0
-        const check = () => {
-          const currentY = window.scrollY
-          const currentH = root.scrollHeight
-          // The page height changes every frame while the service accordion opens, which moves
-          // the anchor under the gradient. Rebuilding the timeline on each of those frames is
-          // what made it flicker, so wait until both the scroll and the page height have settled.
-          if (Math.abs(currentY - previousY) > 0.5 || currentH !== previousH) {
-            previousY = currentY
-            previousH = currentH
-            stillFrames = 0
-          } else {
-            stillFrames += 1
-          }
-          if (stillFrames < 6) {
-            rebuildRaf = requestAnimationFrame(check)
-            return
-          }
-          rebuildRaf = 0
-          measureView()
-          const el = anchorRef.current
-          if (!el) return
-          const top = el.getBoundingClientRect().top + window.scrollY
-          const redrawn = bmp.update(false)
-          if (redrawn || Math.abs(top - builtAnchor) > 1 || Math.abs(viewH - builtH) > 1) build()
-        }
-        rebuildRaf = requestAnimationFrame(check)
-      }
-
-      const ro = new ResizeObserver(scheduleStableRebuild)
-      ro.observe(document.documentElement)
-
-      return {
-        sync: true,
-        resize: () => {
-          scheduleStableRebuild()
-          return false
-        },
-        paint() {}, // the browser moves the layer; JS only keeps the header tone in step
-        destroy() {
-          ro.disconnect()
-          if (rebuildRaf) cancelAnimationFrame(rebuildRaf)
-          if (anim) anim.cancel()
-          bmp.destroy()
-        },
-      }
-    }
-
-    // No WebGL2: plain CSS gradient (no bend), still scrolls identically.
-    const createFallbackLayer = () => {
-      if (!fallback) return null
-      canvas.style.display = "none"
-      fallback.style.display = "block"
-      const bmp = mountBentBitmap()
-      if (bmp) bmp.update(true)
-      return {
-        resize: () => (bmp ? bmp.update(false) : false),
-        sync: true,
-        paint(shift) {
-          // Snap to whole device pixels: fractional translates make Safari re-rasterise the
-          // big gradient layer while scrolling, which shows up as shimmer/flicker.
-          const dpr = window.devicePixelRatio || 1
-          const y = Math.round(-shift * viewH * dpr) / dpr
-          fallback.style.transform = `translate3d(0, ${y}px, 0)`
-        },
-        destroy() {
-          if (bmp) bmp.destroy()
-        },
-      }
-    }
-
-    // Safari (desktop and iOS) uses the stable bitmap fallback and is driven directly
-    // by the same scroll progress as the rest of the page. Do not use ScrollTimeline here.
-    // Chromium keeps the existing WebGL path, which is smooth on mobile Chrome.
-    const useCssGradient = IS_SAFARI || (CSS_GRADIENT_ON_IOS && IS_IOS)
-    const layer =
-      (useCssGradient ? createFallbackLayer() : createGlLayer()) ||
-      createFallbackLayer()
-    if (!layer) return
-
-    const render = (sv) => {
-      const { shift, bottomDepth, topDepth } = computeParams(sv)
-      layer.paint(shift, topDepth, bottomDepth)
+    const render = () => {
+      rafId = 0
+      if (disposed || !viewportHeight) return
+      const scrollY = window.scrollY || window.pageYOffset || 0
+      const progress = Math.max(0, Math.min(1,
+        (viewportHeight - (anchorTop - scrollY)) / (viewportHeight * 1.5)
+      ))
+      const shift = BASE_SHIFT + SPEED * progress
+      // Only a compositor transform changes while scrolling. Canvas pixels stay untouched.
+      track.style.transform = `translate3d(0, ${(-shift * viewportHeight).toFixed(2)}px, 0)`
       syncHeaderTone(shift)
     }
 
-    layer.resize(true)
-    render(travel.get())
+    const scheduleRender = () => {
+      if (rafId || disposed) return
+      rafId = requestAnimationFrame(render)
+    }
 
-    // One draw per frame, in the same frame as the scroll that caused it. Drawing straight
-    // from every scroll event queues extra GL work on phones and the gradient stutters.
-    let raf = 0
-    const schedule = () => {
-      if (raf) return
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        if (!disposed) render(travel.get())
+    const remeasure = () => {
+      if (resizeRaf || disposed) return
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0
+        measure()
+        paintBentBitmap()
+        render()
       })
     }
-    // The CSS layer is just one transform write, so do it immediately: going through rAF
-    // makes it land a frame behind Safari's compositor-driven scroll, which reads as flicker.
-    const unsubscribe = travel.on("change", () => {
-      if (layer.sync) {
-        if (!disposed) render(travel.get())
-      } else {
-        schedule()
-      }
-    })
 
-    const onResize = () => {
-      measureView()
-      layer.resize(false)
-      render(travel.get())
-    }
-    window.addEventListener("resize", onResize)
+    measure()
+    paintBentBitmap()
+    render()
+
+    window.addEventListener("scroll", scheduleRender, { passive: true })
+    window.addEventListener("resize", remeasure, { passive: true })
+    window.addEventListener("orientationchange", remeasure, { passive: true })
+    window.addEventListener("load", remeasure, { once: true })
+
+    // Observe genuine layout changes (e.g. an accordion expanding), not scroll frames.
+    const observer = new ResizeObserver(remeasure)
+    observer.observe(document.documentElement)
+    observer.observe(stage)
+    if (anchor.parentElement) observer.observe(anchor.parentElement)
 
     return () => {
       disposed = true
-      if (raf) cancelAnimationFrame(raf)
-      unsubscribe()
-      window.removeEventListener("resize", onResize)
-      layer.destroy()
+      if (rafId) cancelAnimationFrame(rafId)
+      if (resizeRaf) cancelAnimationFrame(resizeRaf)
+      observer.disconnect()
+      window.removeEventListener("scroll", scheduleRender)
+      window.removeEventListener("resize", remeasure)
+      window.removeEventListener("orientationchange", remeasure)
+      window.removeEventListener("load", remeasure)
     }
-  }, [travel, epoch, anchorRef])
+  }, [anchorRef, bleed])
 
   return (
     <div className="relative w-full">
       <div
         ref={stageRef}
         aria-hidden="true"
-        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none bg-[var(--bg-dark)]"
-        style={{
-          height: `calc(100lvh + ${bleed}px)`,
-          isolation: "isolate",
-        }}
+        className="sticky top-0 z-0 w-full overflow-hidden pointer-events-none"
+        style={{ height: `calc(100lvh + ${bleed}px)`, background: "#050505", isolation: "isolate" }}
       >
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
         <div
-          ref={fallbackRef}
-          style={{ display: "none", position: "absolute", left: 0, top: 0, width: "100%", height: `${V_MAX * 100}lvh`, background: FALLBACK_GRADIENT, willChange: "transform", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
+          ref={trackRef}
+          style={{
+            position: "absolute", left: 0, top: 0, width: "100%",
+            willChange: "transform", transform: "translate3d(0, 0, 0)",
+            backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden",
+            contain: "layout paint style",
+          }}
         >
-          <div style={{ position: "absolute", left: 0, top: "calc(100% - 1px)", width: "100%", height: "120lvh", background: "#fff" }} />
+          <canvas ref={canvasRef} style={{ display: "block" }} />
+          <div data-sunrise-white style={{ position: "absolute", left: 0, width: "100%", background: "#fff" }} />
         </div>
       </div>
-      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>{children}</div>
+      <div className="relative z-10" style={{ marginTop: `calc(-100lvh - ${bleed}px)` }}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -2148,7 +1768,12 @@ export default function Home() {
 
         <section
           id="about"
-          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111] max-lg:bg-[linear-gradient(to_bottom,rgba(255,255,255,0),#fff_45lvh)]"
+          className="relative flex flex-col w-full lg:min-h-screen pt-[20px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] text-[#111]"
+          style={{
+            // Let the sunrise remain visible behind the top of About, then blend
+            // continuously into the section's solid white surface.
+            background: "linear-gradient(to bottom, rgba(255,255,255,0) 0%, #fff 36vh)",
+          }}
         >
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
