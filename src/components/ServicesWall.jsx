@@ -274,8 +274,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const [activeId, setActiveId] = useState(null) // hovered service (null = none)
   const [shownId, setShownId] = useState(services[0]?.id ?? null) // whose copy is on the right
   const titleRefs = useRef([])
-  const trackTimerRef = useRef(0) // phones: settles the swipe row before lifting a card
-  const lastSnapRef = useRef(-1) // phones: index of the card last lifted by swiping
   const intentRef = useRef(null)
   const visibleRef = useRef(true)
   const sizeRef = useRef({ w: 1, h: 1, R: 1, baseW: 1, finalW: 1, finalH: 1 })
@@ -914,8 +912,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       // drop focus too, so the same row can be picked again
       if (listRef.current?.contains(document.activeElement)) document.activeElement.blur()
       setTargetRef.current(null)
-      setOpenId(null) // phones: the open text closes with it
-      lastSnapRef.current = -1
     }
     const cancel = () => (start = null)
     // capture phase, so nothing on the page can swallow the tap first
@@ -929,32 +925,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     }
   }, [])
 
-  // Phones/tablets: tapping a row opens its text and lifts its card; tap again to close.
-  // The page scrolls normally.
+  // Phones/tablets: accordion. Tapping a service opens its text (closing any other) and lifts its
+  // card on the globe; tapping the open one closes it and drops the card back.
   const onRowTap = (id) => {
     const next = openId === id ? null : id
     setOpenId(next)
     setTarget(next)
-    lastSnapRef.current = next ? services.findIndex((x) => x.id === next) : -1
   }
-
-  // Phones: when the swipe row settles on a card, lift that service's image on the globe.
-  const onTrackScroll = (e) => {
-    const el = e.currentTarget
-    clearTimeout(trackTimerRef.current)
-    trackTimerRef.current = setTimeout(() => {
-      const first = el.firstElementChild
-      if (!first || !services.length) return
-      const pitch = first.getBoundingClientRect().width + 12
-      const i = clamp(Math.round(el.scrollLeft / pitch), 0, services.length - 1)
-      if (i === lastSnapRef.current) return
-      lastSnapRef.current = i
-      const id = services[i].id
-      setOpenId(id)
-      setTarget(id)
-    }, 140)
-  }
-  useEffect(() => () => clearTimeout(trackTimerRef.current), [])
 
   // Desktop: hovering previews; clicking pins until a click outside the list.
   const onRowClick = (id) => {
@@ -1147,51 +1124,67 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       </ul>
       )}
 
-      {/* Phones/tablets: a fixed-height horizontal swipe row. Nothing here changes size,
-          so the page never reflows while swiping. Snapping to a card lifts its image. */}
+      {/* Phones/tablets: accordion. Only one service is open at a time, all closed at first.
+          The number sits on the same line as the title, top-aligned; the description and the
+          muted tools line open underneath. */}
       {!isDesktop && (
-        <div
+        <ul
           ref={listRef}
-          onScroll={onTrackScroll}
-          role="region"
           aria-label="Services"
-          style={{ touchAction: "pan-x pan-y", WebkitOverflowScrolling: "touch", scrollPaddingLeft: 20 }}
-          className="order-4 max-lg:mt-auto max-lg:pt-4 -mx-5 px-5 z-10 flex gap-3 overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="order-4 list-none m-0 p-0 pt-6 z-10 self-stretch"
         >
           {services.map((service) => {
-            const isActive = activeId === service.id
+            const open = openId === service.id
+            const lit = open || activeId === service.id
+            const headId = `svc-head-${service.id}`
+            const panelId = `svc-panel-${service.id}`
             return (
-              <article
-                key={service.id}
-                tabIndex={0}
-                onClick={() => onRowTap(service.id)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" && e.key !== " ") return
-                  e.preventDefault()
-                  onRowTap(service.id)
-                }}
-                className="snap-start shrink-0 w-[80vw] max-w-[420px] h-[232px] flex flex-col overflow-hidden border-t border-white/[0.16] pt-3 pr-3 cursor-pointer outline-none"
-              >
-                <div className="flex items-baseline gap-3">
-                  <span className={`text-[12px] leading-none transition-colors duration-300 ${isActive ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>({service.id})</span>
-                  <h3 className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[24px] !leading-none m-0 transition-colors duration-300 ${isActive ? "!text-[#f2f2f2]" : "!text-[#cfcfcf]"}`}>
-                    {service.title}
-                  </h3>
+              <li key={service.id} className="border-t last:border-b border-white/[0.16]">
+                <h3 className="m-0">
+                  <button
+                    type="button"
+                    id={headId}
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => onRowTap(service.id)}
+                    className="w-full grid grid-cols-[40px_minmax(0,1fr)_16px] items-start gap-x-0 py-5 text-left bg-transparent border-0 px-0 py-5 cursor-pointer outline-none focus-visible:bg-white/[0.04]"
+                  >
+                    <span className={`text-[12px] leading-none pt-[0.3em] transition-colors duration-300 ${lit ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>
+                      ({service.id})
+                    </span>
+                    <span className={`H2 block !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[24px] !leading-none transition-colors duration-300 ${lit ? "!text-[#f2f2f2]" : "!text-[#cfcfcf]"}`}>
+                      {service.title}
+                    </span>
+                    <span aria-hidden="true" className={`relative block w-[14px] h-[14px] mt-[5px] justify-self-end transition-colors duration-300 ${lit ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>
+                      <span className="absolute inset-x-0 top-1/2 h-px bg-current" />
+                      <span className={`absolute inset-y-0 left-1/2 w-px bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+                    </span>
+                  </button>
+                </h3>
+                <div
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={headId}
+                  className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                >
+                  <div
+                    className="overflow-hidden"
+                    style={{ visibility: open ? "visible" : "hidden", transition: open ? "visibility 0s" : "visibility 0s linear 500ms" }}
+                  >
+                    <div className="pl-[40px] pr-1 pb-5">
+                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
+                        {service.captionText}
+                      </p>
+                      <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
+                        {flat(service.keywords)}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <p className="svc-keywords m-0 mt-4 font-medium !text-[18px] !leading-[1.12] !tracking-[-0.015em] !text-white">
-                  {flat(service.captionTitle)}
-                </p>
-                <p className="svc-keywords m-0 mt-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] line-clamp-3">
-                  {service.captionText}
-                </p>
-                <p className="svc-keywords m-0 mt-auto pb-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
-                  {flat(service.keywords)}
-                </p>
-              </article>
+              </li>
             )
           })}
-          <div aria-hidden="true" className="shrink-0 w-2" />
-        </div>
+        </ul>
       )}
 
       </div>
@@ -1228,19 +1221,6 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
 
     </section>
 
-      {/* Black fades into whatever sits below (the orange sunrise). It is a sibling
-          of the section, not a child, because the section clips its overflow. Zero
-          height, so it never moves the layout. ~20% of the screen, eased stops
-          so there is no visible band. */}
-      <div aria-hidden="true" className="relative z-10 h-0 pointer-events-none">
-        <div
-          className="absolute inset-x-0 top-0 h-[20svh]"
-          style={{
-            background:
-              "linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.9) 14%, rgba(0,0,0,0.7) 32%, rgba(0,0,0,0.44) 52%, rgba(0,0,0,0.2) 74%, rgba(0,0,0,0.06) 90%, rgba(0,0,0,0) 100%)",
-          }}
-        />
-      </div>
     </>
   )
 }

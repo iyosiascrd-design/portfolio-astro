@@ -13,7 +13,7 @@ export default function ServicesWallLazy(props) {
   const [near, setNear] = useState(false)
 
   // Mount the wall when the section is within 800px of the viewport so it is
-  // ready before Safari composites across the sunrise/white boundary.
+  // ready before the person scrolls to it.
   useEffect(() => {
     const el = holderRef.current
     if (!el || typeof IntersectionObserver === "undefined") {
