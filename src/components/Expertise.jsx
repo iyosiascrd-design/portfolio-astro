@@ -19,7 +19,7 @@ const LINE = 0.55
 // Text colour fade between active and inactive rows.
 const TEXT_EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 
-// Scroll velocity thresholds (px/ms): slow = extra smooth, fast = current speed.
+// Scroll velocity thresholds (px/ms): slow = smoother row reveal, fast = brisk row reveal.
 const SLOW_SPEED = 0.25
 const FAST_SPEED = 2.2
 
@@ -30,7 +30,7 @@ function getSpeedFactor(velocityPxPerMs) {
   return 1 - (speed - SLOW_SPEED) / (FAST_SPEED - SLOW_SPEED)
 }
 
-function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }) {
+function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = "", style = {} }) {
   const imgRef = useRef(null)
 
   useEffect(() => {
@@ -50,42 +50,41 @@ function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }
         return
       }
 
-      // 0 = fast scroll (current speed), 1 = slow scroll (extra smooth)
-      const slowFactor = getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
+      const slowFactor = fast ? 0 : getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
 
       if (active) {
-        const duration = 1.05 + slowFactor * 0.6
-        const startScale = 1.03 + slowFactor * 0.015
+        const duration = fast ? 0.3 : 0.75 + slowFactor * 0.45
+        const startScale = fast ? 1.015 : 1.03 + slowFactor * 0.015
         gsap.fromTo(
           el,
           {
             clipPath: "inset(0% 0% 100% 0%)",
             scale: startScale,
-            opacity: 0.25,
+            opacity: fast ? 0.5 : 0.25,
           },
           {
             clipPath: "inset(0% 0% 0% 0%)",
             scale: 1,
             opacity: 1,
             duration,
-            ease: slowFactor > 0.6 ? "expo.out" : "power4.out",
+            ease: fast ? "power3.out" : slowFactor > 0.6 ? "expo.out" : "power4.out",
             clearProps: "transform",
           }
         )
       } else {
-        const duration = 0.55 + slowFactor * 0.3
+        const duration = fast ? 0.16 : 0.4 + slowFactor * 0.2
         gsap.to(el, {
           clipPath: "inset(0% 0% 100% 0%)",
           opacity: 0,
           scale: 1,
           duration,
-          ease: "power3.inOut",
+          ease: "power2.inOut",
         })
       }
     }, imgRef)
 
     return () => ctx.revert()
-  }, [active, scrollSpeedRef])
+  }, [active, fast, scrollSpeedRef])
 
   return (
     <img
@@ -99,13 +98,13 @@ function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }
   )
 }
 
-// Desktop cursor preview. Kept mounted so GSAP can animate the mask in and out cleanly.
-function PreviewImage({ src, show, scrollSpeedRef }) {
+// Desktop cursor preview: snappy reveal/hide so pointer movement feels instant.
+function PreviewImage({ src, show }) {
   return (
     <MaskedImage
       src={src}
       active={show}
-      scrollSpeedRef={scrollSpeedRef}
+      fast
       className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px] max-w-none object-contain"
     />
   )
@@ -202,8 +201,8 @@ export default function Expertise() {
 
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const sx = useSpring(x, { stiffness: 300, damping: 32 })
-  const sy = useSpring(y, { stiffness: 300, damping: 32 })
+  const sx = useSpring(x, { stiffness: 450, damping: 36 })
+  const sy = useSpring(y, { stiffness: 450, damping: 36 })
 
   const follow = (e) => {
     if (e.pointerType !== "mouse") return
@@ -250,7 +249,7 @@ export default function Expertise() {
 
       <motion.div aria-hidden="true" style={{ x: sx, y: sy }} className="fixed top-0 left-0 z-40 hidden lg:block pointer-events-none">
         {ITEMS.map((item, i) => (
-          <PreviewImage key={item.image} src={item.image} show={hovered === i} scrollSpeedRef={scrollSpeedRef} />
+          <PreviewImage key={item.image} src={item.image} show={hovered === i} />
         ))}
       </motion.div>
     </div>
