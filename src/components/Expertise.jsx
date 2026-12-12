@@ -3,9 +3,6 @@ import { motion, useMotionValue, useSpring } from "framer-motion"
 import gsap from "gsap"
 
 // src/components/Expertise.jsx
-// The row under a reading line (55% down the screen) is the "active" row: its text is
-// black and, on mobile/tablet, its image is shown. Every other row is very light grey and
-// its image is hidden. On desktop a hovered row is active too, and a preview follows the cursor.
 const ITEMS = [
   { title: "Brand Identity", text: "Complete positioning, visual systems, and brand guideline", tools: "Adobe Illustrator, Adobe Photoshop, Adobe InDesign", image: "/expertise-brand.webp" },
   { title: "Web & UI Design", text: "High-converting landing pages and responsive Framer sites", tools: "Figma, Framer, Webflow", image: "/expertise-web.webp" },
@@ -13,13 +10,9 @@ const ITEMS = [
   { title: "3D & Motion", text: "High-impact 3D visuals, product renders, and video motion", tools: "Blender, After Effects, DaVinci", image: "/expertise-3d.webp" },
 ]
 
-// Where the reading line sits, as a fraction of the screen height.
 const LINE = 0.55
-
-// Text colour fade between active and inactive rows.
 const TEXT_EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 
-// Scroll velocity thresholds (px/ms): slow = smoother row reveal, fast = brisk row reveal.
 const SLOW_SPEED = 0.25
 const FAST_SPEED = 2.2
 
@@ -34,7 +27,7 @@ function MaskedImage({
   src,
   active,
   scrollSpeedRef,
-  fast = false,
+  desktop = false,
   instantShow = false,
   className = "",
   style = {},
@@ -51,57 +44,47 @@ function MaskedImage({
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       gsap.killTweensOf([wrap, img])
 
-      if (reduced || (active && instantShow)) {
-        gsap.set(wrap, { clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)" })
-        gsap.set(img, { opacity: active ? 1 : 0, scale: 1 })
+      if (!active) {
+        gsap.set(wrap, { clipPath: "inset(0% 0% 100% 0%)" })
+        gsap.set(img, { opacity: 0, scale: 1 })
         return
       }
 
-      const slowFactor = fast ? 0 : getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
-
-      if (active) {
-        const duration = fast ? 0.48 : 0.75 + slowFactor * 0.45
-        const startScale = fast ? 1.06 : 1.05 + slowFactor * 0.015
-
-        gsap.fromTo(
-          wrap,
-          { clipPath: "inset(0% 0% 100% 0%)" },
-          {
-            clipPath: "inset(0% 0% 0% 0%)",
-            duration,
-            ease: "power4.out",
-          }
-        )
-
-        gsap.fromTo(
-          img,
-          { scale: startScale, opacity: 0.35 },
-          {
-            scale: 1,
-            opacity: 1,
-            duration: duration * 1.05,
-            ease: "power3.out",
-            clearProps: "transform",
-          }
-        )
-      } else {
-        const hideDuration = fast ? 0.24 : 0.4 + slowFactor * 0.2
-        gsap.to(wrap, {
-          clipPath: "inset(0% 0% 100% 0%)",
-          duration: hideDuration,
-          ease: "power2.inOut",
-        })
-        gsap.to(img, {
-          opacity: 0,
-          scale: 1,
-          duration: hideDuration,
-          ease: "power2.inOut",
-        })
+      if (reduced || (desktop && instantShow)) {
+        gsap.set(wrap, { clipPath: "inset(0% 0% 0% 0%)" })
+        gsap.set(img, { opacity: 1, scale: 1 })
+        return
       }
+
+      const slowFactor = desktop ? 0 : getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
+      const duration = desktop ? 0.62 : 0.85 + slowFactor * 0.4
+      const startScale = desktop ? 1.05 : 1.05 + slowFactor * 0.015
+
+      gsap.fromTo(
+        wrap,
+        { clipPath: "inset(0% 0% 100% 0%)" },
+        {
+          clipPath: "inset(0% 0% 0% 0%)",
+          duration,
+          ease: "power3.out",
+        }
+      )
+
+      gsap.fromTo(
+        img,
+        { scale: startScale, opacity: 0.25 },
+        {
+          scale: 1,
+          opacity: 1,
+          duration: duration * 1.05,
+          ease: "power3.out",
+          clearProps: "transform",
+        }
+      )
     }, wrapRef)
 
     return () => ctx.revert()
-  }, [active, fast, instantShow, scrollSpeedRef])
+  }, [active, desktop, instantShow, scrollSpeedRef])
 
   return (
     <div
@@ -121,20 +104,18 @@ function MaskedImage({
   )
 }
 
-// Desktop cursor preview: animates on the first hover in the section, then shows immediately.
 function PreviewImage({ src, show, instantShow }) {
   return (
     <MaskedImage
       src={src}
       active={show}
-      fast
+      desktop
       instantShow={instantShow}
       className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px]"
     />
   )
 }
 
-// Mobile/tablet row image. Fixed height prevents layout jumps while GSAP masks in/out.
 function RowImage({ src, index, active, scrollSpeedRef }) {
   return (
     <div className="w-full min-w-0 h-[112px] overflow-hidden lg:hidden">
@@ -150,17 +131,14 @@ function RowImage({ src, index, active, scrollSpeedRef }) {
 
 export default function Expertise() {
   const [hovered, setHovered] = useState(null)
-  const [hasAnimatedPreview, setHasAnimatedPreview] = useState(false)
-
-  // Which row is active (-1 = none yet). An IntersectionObserver watches a thin band at the
-  // reading line, so nothing runs on every scroll event and nothing forces layout.
+  const [seenRows, setSeenRows] = useState({})
   const [activeRow, setActiveRow] = useState(-1)
+
   const containerRef = useRef(null)
   const listRef = useRef(null)
   const rowRefs = useRef([])
   const scrollSpeedRef = useRef(0)
 
-  // Reset desktop "first image animates" state when leaving the Expertise section.
   useEffect(() => {
     const section = containerRef.current
     if (!section || typeof IntersectionObserver === "undefined") return
@@ -169,7 +147,7 @@ export default function Expertise() {
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) {
-            setHasAnimatedPreview(false)
+            setSeenRows({})
             setHovered(null)
           }
         })
@@ -181,8 +159,6 @@ export default function Expertise() {
     return () => sectionObserver.disconnect()
   }, [])
 
-  // Track scroll speed (px/ms) passively so slow scrolls get a longer, smoother reveal
-  // and fast scrolls stay closer to the current brisk timing.
   useEffect(() => {
     let lastY = window.scrollY
     let lastTime = performance.now()
@@ -226,7 +202,6 @@ export default function Expertise() {
     }, options)
     rowRefs.current.forEach((el) => el && rowObserver.observe(el))
 
-    // Scrolled back above the list: nothing is active, every row goes grey again.
     const listObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const root = entry.rootBounds
@@ -243,7 +218,6 @@ export default function Expertise() {
     }
   }, [])
 
-  // A hovered row (mouse only) takes over as the active row; otherwise the scroll row is active.
   const shownRow = hovered !== null ? hovered : activeRow
 
   const x = useMotionValue(0)
@@ -274,7 +248,7 @@ export default function Expertise() {
               sx.jump(e.clientX)
               sy.jump(e.clientY)
               setHovered(i)
-              setHasAnimatedPreview(true)
+              setSeenRows((prev) => ({ ...prev, [i]: true }))
             }}
             onPointerLeave={() => setHovered(null)}
             style={{ transitionTimingFunction: TEXT_EASE }}
@@ -301,7 +275,7 @@ export default function Expertise() {
             key={item.image}
             src={item.image}
             show={hovered === i}
-            instantShow={hasAnimatedPreview}
+            instantShow={Boolean(seenRows[i])}
           />
         ))}
       </motion.div>
