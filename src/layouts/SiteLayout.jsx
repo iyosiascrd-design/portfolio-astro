@@ -514,7 +514,10 @@ function SiteLayoutInternal() {
   const footerReveal = useMotionValue(0)
   const footerRevealSmooth = useSpring(footerReveal, { stiffness: 70, damping: 16, mass: 0.6, restDelta: 0.0005 })
   const glassScale = useTransform(footerRevealSmooth, [0, 1], [1.15, 1])
-  const footerVisibility = "visible"
+  // Only show the fixed dark footer when it is close. Hidden, it cannot tint
+  // Safari's bars or show through while the page above is still painting.
+  const [footerNear, setFooterNear] = useState(false)
+  const footerVisibility = footerNear ? "visible" : "hidden"
   const smoothHeaderFade = useSpring(headerFade, { stiffness: 320, damping: 32, mass: 0.45, restDelta: 0.001 })
 
   useLayoutEffect(() => {
@@ -556,6 +559,7 @@ function SiteLayoutInternal() {
       const top = target.getBoundingClientRect().top
       const reveal = Math.min(1, Math.max(0, (vh - top) / vh))
       footerReveal.set(reveal)
+      setFooterNear(top < vh * 1.5)
       setFooterMotionActive(reveal > 0.01)
       setHeaderOnFooter(top <= (window.innerWidth < 768 ? 36 : 47))
     }

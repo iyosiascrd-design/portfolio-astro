@@ -695,6 +695,38 @@ export default function Home() {
 
   const workSectionRef = useRef(null)
 
+  // Mobile: while the white About section fills the screen, make the page
+  // background and theme colour white so Safari's top and bottom bars match it.
+  useEffect(() => {
+    if (!vp.isMobile) return
+    const root = document.documentElement
+    const meta = document.querySelector('meta[name="theme-color"]')
+    const themeBefore = meta?.getAttribute("content")
+    let white = false
+
+    const paint = (next) => {
+      white = next
+      const color = next ? "#ffffff" : ""
+      root.style.backgroundColor = color
+      document.body.style.backgroundColor = color
+      if (themeBefore) meta.setAttribute("content", next ? "#ffffff" : themeBefore)
+    }
+    const update = () => {
+      const r = document.getElementById("about")?.getBoundingClientRect()
+      const next = !!r && r.top <= 0 && r.bottom >= window.innerHeight
+      if (next !== white) paint(next)
+    }
+
+    update()
+    window.addEventListener("scroll", update, { passive: true })
+    window.addEventListener("resize", update)
+    return () => {
+      window.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+      paint(false)
+    }
+  }, [vp.isMobile, pageReady])
+
   useEffect(() => {
     if (window.location.hash) return
     window.scrollTo(0, 0)
@@ -1610,16 +1642,22 @@ export default function Home() {
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               className="will-change-[opacity]"
                             >
-                              <MaskRevealText
-                                as="h3"
-                                mode="words"
-                                active={pageReady && expertiseSeen.has(index)}
-                                delay={0.05}
-                                stagger={0.04}
-                                className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
-                              >
-                                {item.title}
-                              </MaskRevealText>
+                              {vp.isMobile ? (
+                                <h3 className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}>
+                                  {item.title}
+                                </h3>
+                              ) : (
+                                <MaskRevealText
+                                  as="h3"
+                                  mode="words"
+                                  active={pageReady && expertiseSeen.has(index)}
+                                  delay={0.05}
+                                  stagger={0.04}
+                                  className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
+                                >
+                                  {item.title}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
 
                           <div
@@ -1634,16 +1672,22 @@ export default function Home() {
                               transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
                               className="will-change-[opacity]"
                             >
-                              <MaskRevealText
-                                as="p"
-                                mode="words"
-                                active={pageReady && expertiseSeen.has(index)}
-                                delay={0.15}
-                                stagger={0.015}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
-                              >
-                                {glueLastWords(item.description)}
-                              </MaskRevealText>
+                              {vp.isMobile ? (
+                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]">
+                                  {glueLastWords(item.description)}
+                                </p>
+                              ) : (
+                                <MaskRevealText
+                                  as="p"
+                                  mode="words"
+                                  active={pageReady && expertiseSeen.has(index)}
+                                  delay={0.15}
+                                  stagger={0.015}
+                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
+                                >
+                                  {glueLastWords(item.description)}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
 
                             <motion.div
@@ -1653,16 +1697,22 @@ export default function Home() {
                               style={{ color: "#6e6e73" }}
                               className="mt-[10px] will-change-[opacity]"
                             >
-                              <MaskRevealText
-                                as="p"
-                                mode="words"
-                                active={pageReady && expertiseSeen.has(index)}
-                                delay={0.3}
-                                stagger={0.02}
-                                className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
-                              >
-                                {item.tools.join(", ")}
-                              </MaskRevealText>
+                              {vp.isMobile ? (
+                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0">
+                                  {item.tools.join(", ")}
+                                </p>
+                              ) : (
+                                <MaskRevealText
+                                  as="p"
+                                  mode="words"
+                                  active={pageReady && expertiseSeen.has(index)}
+                                  delay={0.3}
+                                  stagger={0.02}
+                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
+                                >
+                                  {item.tools.join(", ")}
+                                </MaskRevealText>
+                              )}
                             </motion.div>
                           </div>
 
