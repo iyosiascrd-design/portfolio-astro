@@ -19,7 +19,18 @@ const LINE = 0.55
 // Text colour fade between active and inactive rows.
 const TEXT_EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 
-function MaskedImage({ src, active, className = "", style = {} }) {
+// Scroll velocity thresholds (px/ms): slow = extra smooth, fast = current speed.
+const SLOW_SPEED = 0.25
+const FAST_SPEED = 2.2
+
+function getSpeedFactor(velocityPxPerMs) {
+  const speed = Math.abs(velocityPxPerMs)
+  if (speed <= SLOW_SPEED) return 1
+  if (speed >= FAST_SPEED) return 0
+  return 1 - (speed - SLOW_SPEED) / (FAST_SPEED - SLOW_SPEED)
+}
+
+function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }) {
   const imgRef = useRef(null)
 
   useEffect(() => {
@@ -39,36 +50,42 @@ function MaskedImage({ src, active, className = "", style = {} }) {
         return
       }
 
+      // 0 = fast scroll (current speed), 1 = slow scroll (extra smooth)
+      const slowFactor = getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
+
       if (active) {
+        const duration = 1.05 + slowFactor * 0.6
+        const startScale = 1.03 + slowFactor * 0.015
         gsap.fromTo(
           el,
           {
             clipPath: "inset(100% 0% 0% 0%)",
-            scale: 1.03,
+            scale: startScale,
             opacity: 0.25,
           },
           {
             clipPath: "inset(0% 0% 0% 0%)",
             scale: 1,
             opacity: 1,
-            duration: 1.05,
-            ease: "power4.out",
+            duration,
+            ease: slowFactor > 0.6 ? "expo.out" : "power4.out",
             clearProps: "transform",
           }
         )
       } else {
+        const duration = 0.55 + slowFactor * 0.3
         gsap.to(el, {
           clipPath: "inset(0% 0% 100% 0%)",
           opacity: 0,
           scale: 1,
-          duration: 0.55,
+          duration,
           ease: "power3.inOut",
         })
       }
     }, imgRef)
 
     return () => ctx.revert()
-  }, [active])
+  }, [active, scrollSpeedRef])
 
   return (
     <img
@@ -83,23 +100,25 @@ function MaskedImage({ src, active, className = "", style = {} }) {
 }
 
 // Desktop cursor preview. Kept mounted so GSAP can animate the mask in and out cleanly.
-function PreviewImage({ src, show }) {
+function PreviewImage({ src, show, scrollSpeedRef }) {
   return (
     <MaskedImage
       src={src}
       active={show}
+      scrollSpeedRef={scrollSpeedRef}
       className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px] max-w-none object-contain"
     />
   )
 }
 
 // Mobile/tablet row image. Fixed height prevents layout jumps while GSAP masks in/out.
-function RowImage({ src, index, active }) {
+function RowImage({ src, index, active, scrollSpeedRef }) {
   return (
     <div className="w-full min-w-0 h-[112px] overflow-hidden lg:hidden">
       <MaskedImage
         src={src}
         active={active === index}
+        scrollSpeedRef={scrollSpeedRef}
         className="w-full h-full object-contain"
       />
     </div>
@@ -114,6 +133,35 @@ export default function Expertise() {
   const [activeRow, setActiveRow] = useState(-1)
   const listRef = useRef(null)
   const rowRefs = useRef([])
+  const scrollSpeedRef = useRef(0)
+
+  // Track scroll speed (px/ms) passively so slow scrolls get a longer, smoother reveal
+  // and fast scrolls stay closer to the current brisk timing.
+  useEffect(() => {
+    let lastY = window.scrollY
+    let lastTime = performance.now()
+    let decayTimer = null
+
+    const onScroll = () => {
+      const now = performance.now()
+      const currentY = window.scrollY
+      const dt = Math.max(now - lastTime, 1)
+      scrollSpeedRef.current = (currentY - lastY) / dt
+      lastY = currentY
+      lastTime = now
+
+      window.clearTimeout(decayTimer)
+      decayTimer = window.setTimeout(() => {
+        scrollSpeedRef.current = 0
+      }, 120)
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      window.removeEventListener("scroll", onScroll)
+      window.clearTimeout(decayTimer)
+    }
+  }, [])
 
   useEffect(() => {
     const list = listRef.current
@@ -195,14 +243,14 @@ export default function Expertise() {
                 {item.tools}
               </p>
             </div>
-            <RowImage src={item.image} index={i} active={shownRow} />
+            <RowImage src={item.image} index={i} active={shownRow} scrollSpeedRef={scrollSpeedRef} />
           </li>
         ))}
       </ul>
 
       <motion.div aria-hidden="true" style={{ x: sx, y: sy }} className="fixed top-0 left-0 z-40 hidden lg:block pointer-events-none">
         {ITEMS.map((item, i) => (
-          <PreviewImage key={item.image} src={item.image} show={hovered === i} />
+          <PreviewImage key={item.image} src={item.image} show={hovered === i} scrollSpeedRef={scrollSpeedRef} />
         ))}
       </motion.div>
     </div>
