@@ -571,7 +571,7 @@ function SiteLayoutInternal() {
       const top = target.getBoundingClientRect().top
       const reveal = Math.min(1, Math.max(0, (vh - top) / vh))
       footerReveal.set(reveal)
-      setFooterNear(top < vh * (window.innerWidth < 768 ? 1 : 1.5))
+      setFooterNear(top < vh * 1.5)
       setFooterMotionActive(reveal > 0.01)
       setHeaderOnFooter(top <= (window.innerWidth < 768 ? 36 : 47))
     }
@@ -613,10 +613,10 @@ function SiteLayoutInternal() {
           </Suspense>
         </TransitionMain>
 
-        <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
+        <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] -mb-[100lvh] md:mb-0 pointer-events-none" />
 
         <motion.footer
-          className="fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
+          className="sticky md:fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
           style={{
             visibility: footerVisibility,
             backgroundColor: footerTheme.bg,
