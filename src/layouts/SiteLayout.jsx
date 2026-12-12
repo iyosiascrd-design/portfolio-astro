@@ -110,7 +110,7 @@ uniform float uTime; uniform vec2 uResolution; uniform vec2 uMouse; uniform floa
 vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1.0 + 2.0 * fract(sin(p) * 43758.5453123); }
 float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f); return mix( mix(dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)), dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x), mix(dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)), dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x), u.y ); }
 float fbm(vec2 p) { float v = 0.0; float a = 0.5; mat2 rot = mat2(0.8, -0.6, 0.6, 0.8); for (int i = 0; i < 4; i++) { v += a * noise(p); p = rot * p * 2.0; a *= 0.5; } return v; }
-void main() { float aspect = uResolution.x / uResolution.y; vec2 p = vUv; p.x *= aspect; vec2 pBase = p; p *= uScale; float t = uTime * uSpeed * 10.0; vec2 m = (uMouse - 0.5) * vec2(aspect, 1.0) * uMouseInfluence; vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - vec2(t * 0.8, 0.0))); vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.6), fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.5)); float f = fbm(p + 3.0 * r + m); float v = clamp(f * 1.4 + 0.5, 0.0, 1.0); v = clamp((v - 0.5) * uContrast + 0.5, 0.0, 1.0); v = smoothstep(0.0, 1.0, v); float bt = uTime * uBlackSpeed; float bw1 = fbm(vec2(pBase.x * uBlackWaveFreq + bt, bt * 0.5)); float bw2 = fbm(vec2(pBase.x * uBlackWaveFreq * 2.1 - bt * 1.3, 5.3 + bt * 0.3)); float edge = uBlackHeight + bw1 * uBlackWave + bw2 * uBlackWave * 0.4 + uBlackBreathe * sin(uTime * 0.25); float mask = smoothstep(edge - uBlackSoftness, edge + uBlackSoftness, vUv.y); v *= mask; vec3 col = mix(uC0, uC1, smoothstep(0.00, 0.35, v)); col = mix(col, uC2, smoothstep(0.30, 0.70, v)); col = mix(col, uC3, smoothstep(0.65, 1.00, v)); fragColor = vec4(col, 1.0); }`
+void main() { float aspect = uResolution.x / uResolution.y; vec2 p = vUv; p.x *= max(aspect, 1.78); vec2 pBase = p; p *= uScale; float t = uTime * uSpeed * 10.0; vec2 m = (uMouse - 0.5) * vec2(aspect, 1.0) * uMouseInfluence; vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - vec2(t * 0.8, 0.0))); vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.6), fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.5)); float f = fbm(p + 3.0 * r + m); float v = clamp(f * 1.4 + 0.5, 0.0, 1.0); v = clamp((v - 0.5) * uContrast + 0.5, 0.0, 1.0); v = smoothstep(0.0, 1.0, v); float bt = uTime * uBlackSpeed; float bw1 = fbm(vec2(pBase.x * uBlackWaveFreq + bt, bt * 0.5)); float bw2 = fbm(vec2(pBase.x * uBlackWaveFreq * 2.1 - bt * 1.3, 5.3 + bt * 0.3)); float edge = uBlackHeight + bw1 * uBlackWave + bw2 * uBlackWave * 0.4 + uBlackBreathe * sin(uTime * 0.25); float mask = smoothstep(edge - uBlackSoftness, edge + uBlackSoftness, vUv.y); v *= mask; vec3 col = mix(uC0, uC1, smoothstep(0.00, 0.35, v)); col = mix(col, uC2, smoothstep(0.30, 0.70, v)); col = mix(col, uC3, smoothstep(0.65, 1.00, v)); fragColor = vec4(col, 1.0); }`
 
 const RECT_FLUTED_FS = `#version 300 es
 precision highp float;
@@ -571,7 +571,7 @@ function SiteLayoutInternal() {
       const top = target.getBoundingClientRect().top
       const reveal = Math.min(1, Math.max(0, (vh - top) / vh))
       footerReveal.set(reveal)
-      setFooterNear(top < vh * 1.5)
+      setFooterNear(top < vh * (window.innerWidth < 768 ? 1 : 1.5))
       setFooterMotionActive(reveal > 0.01)
       setHeaderOnFooter(top <= (window.innerWidth < 768 ? 36 : 47))
     }
@@ -616,7 +616,7 @@ function SiteLayoutInternal() {
         <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
 
         <motion.footer
-          className="absolute md:fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
+          className="fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
           style={{
             visibility: footerVisibility,
             backgroundColor: footerTheme.bg,
