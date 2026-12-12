@@ -87,11 +87,11 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] !uppercase"
+  "H2 about-text max-md:!text-[min(34px,8.4vw)] !font-semibold rwd-pretty w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
-    text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee, technology, consumer products, and social impact.",
+    text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee,\u00a0technology, consumer products, and social impact.",
     className: `${ABOUT_TEXT_CLASS} mb-[32px] md:mb-[48px] lg:mb-[64px]`,
   },
   {
@@ -819,7 +819,7 @@ export default function Home() {
                 active={pageReady}
                 delay={0.1}
                 stagger={0.08}
-                className="H2 hero-title ![font-family:var(--font-body)] rwd-balance max-md:![text-wrap:pretty] max-md:!text-[40px] max-md:!leading-[1.1] sm:max-md:portrait:text-left sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-white m-0 p-0"
+                className="H2 hero-title ![font-family:var(--font-body)] rwd-balance max-md:![text-wrap:pretty] max-md:!text-[44px] max-md:!leading-[1.1] sm:max-md:portrait:text-left sm:max-md:portrait:!text-[56px] md:max-lg:!text-[56px] lg:!text-[clamp(56px,min(8.8svh,6vw),80px)] !text-white m-0 p-0"
               >
                 {"What If Your Brand\nMatched What You\nHave Built?"}
               </MaskRevealText>
@@ -953,7 +953,7 @@ export default function Home() {
 
             <div className="flex-1 flex flex-col w-full min-w-0">
               <div className="flex flex-col">
-                <p className="H6 pb-[4px] mb-[68px] !normal-case text-[#111]">
+                <p className="Nav sm:max-md:portrait:!text-[22px] uppercase md:!text-[16px] mb-[72px] md:mb-[calc(60px+clamp(16px,6svh,95px))] text-[var(--text-light-secondary)]">
                   About me
                 </p>
 

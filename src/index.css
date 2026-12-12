@@ -42,10 +42,10 @@
 
 /* ============================================================
    TOKENS
-   Heading scale (H1 → H6), ratio ≈ 1.2–1.25 on desktop, ≈ 1.15–1.2 on mobile:
-     Desktop (1024+):  54 / 44 / 36 / 30 / 24 / 20
-     Tablet (769–1023): 48 / 40 / 34 / 28 / 24 / 20
-     Mobile (≤768):     40 / 34 / 30 / 26 / 22 / 18
+   Heading scale (H1 → H6), H1 steps up further for display contrast; H2 → H6 ratio ≈ 1.15–1.25:
+     Desktop (1024+):  72 / 44 / 36 / 30 / 24 / 20
+     Tablet (769–1023): 60 / 40 / 34 / 28 / 24 / 20
+     Mobile (≤768):     44 / 34 / 30 / 26 / 22 / 18
    Line-height tightens and tracking loosens as size drops; both are set once and
    shared by every breakpoint. Only the sizes change per breakpoint.
    Body scale:     24 (P1, P2; 20 on mobile) / 16 (Body) / 14 (Caption)
@@ -84,15 +84,15 @@
   --border-dark-subtle: rgba(255, 255, 255, 0.05);
   --border-light: #cccccc;
 
-  /* Headings: 54 base (H1), stepped down at ~1.2-1.25. All values on a 2px grid.
+  /* Headings: 72 display (H1), then H2 → H6 stepped down at ~1.2-1.25. All values on a 2px grid.
      H5 (24) deliberately lands on the P1 (24) size on desktop and tablet. */
-  --type-h1-size: 54px;
-  --type-h1-line-height: 1.05;
-  --type-h1-letter-spacing: -0.03em;
+  --type-h1-size: 72px;
+  --type-h1-line-height: 1;
+  --type-h1-letter-spacing: -0.035em;
 
   --type-h2-size: 44px;
-  --type-h2-line-height: 1.1;
-  --type-h2-letter-spacing: -0.025em;
+  --type-h2-line-height: 1.05;
+  --type-h2-letter-spacing: -0.03em;
 
   --type-h3-size: 36px;
   --type-h3-line-height: 1.15;
@@ -148,7 +148,7 @@
     --type-case-body-size: 16px;
 
     /* Tablet heading sizes */
-    --type-h1-size: 48px;
+    --type-h1-size: 60px;
     --type-h2-size: 40px;
     --type-h3-size: 34px;
     --type-h4-size: 28px;
@@ -160,7 +160,7 @@
 @media (max-width: 768px) {
   :root {
     /* Mobile heading sizes (line-height and tracking come from :root) */
-    --type-h1-size: 40px;
+    --type-h1-size: 44px;
     --type-h2-size: 34px;
     --type-h3-size: 30px;
     --type-h4-size: 26px;

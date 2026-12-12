@@ -1007,7 +1007,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     >
       {/* Left, top: title */}
       <h2
-        className={`order-1 lg:col-start-1 lg:row-start-1 ${topPad} px-0 lg:pr-4 pt-8 H1 !normal-case !text-[clamp(52px,5.4vw,82px)] !leading-none m-0 lg:!-mt-[0.14em] z-10`}
+        className={`order-1 lg:col-start-1 lg:row-start-1 ${topPad} px-0 lg:pr-4 pt-8 H2 !normal-case max-md:!text-[44px] max-md:!leading-[1.1] sm:max-md:portrait:!text-[56px] md:max-lg:!text-[56px] lg:!text-[clamp(56px,min(8.8svh,6vw),80px)] m-0 lg:!-mt-[0.14em] z-10 text-white`}
       >
         Services
       </h2>
@@ -1015,7 +1015,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       {/* Right, top: intro */}
       <div
         ref={introRef}
-        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] max-md:mb-6 lg:pl-4 z-10`}
+        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] md:max-lg:pt-[calc(60px+clamp(16px,6svh,95px))] max-md:mb-6 lg:pl-4 z-10`}
       >
         <MaskRevealText
           as="p"
@@ -1095,7 +1095,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 <span
                   ref={(el) => (titleRefs.current[index] = el)}
                   style={{ display: "inline-block", transformOrigin: "0% 50%" }}
-                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case ${isDesktop ? "!text-[clamp(26px,2.7vw,40px)]" : open ? "!text-[28px]" : "!text-[16px]"} !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
+                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case ${isDesktop ? "!text-[30px]" : open ? "!text-[28px]" : "!text-[16px]"} !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
                 >
                   {service.title}
                 </span>

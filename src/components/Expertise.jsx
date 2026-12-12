@@ -311,7 +311,7 @@ export default function Expertise() {
 
   return (
     <div ref={containerRef} id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
-      <p className="H6 pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
+      <p className="Nav sm:max-md:portrait:!text-[22px] uppercase md:!text-[16px] mb-[72px] md:mb-[calc(60px+clamp(16px,6svh,95px))] text-[var(--text-light-secondary)]">Expertise</p>
 
       <ul
         ref={listRef}
@@ -329,7 +329,7 @@ export default function Expertise() {
             style={{ transitionTimingFunction: TEXT_EASE }}
             className="group border-t border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_360px] text-[#d1d1d6] data-[active=true]:text-black transition-colors duration-[700ms] motion-reduce:transition-none"
           >
-            <h3 className="H2 rwd-pretty col-span-2 md:col-span-1 m-0 !normal-case !text-[24px] lg:!text-[clamp(26px,2.7vw,40px)] !leading-none">{item.title}</h3>
+            <h3 className="H4 rwd-pretty col-span-2 md:col-span-1 m-0 !normal-case !text-[24px] lg:!text-[length:var(--type-h4-size)]">{item.title}</h3>
             <div>
               <p className="H6 m-0 !text-[17px] !leading-[1.35]">{item.text}</p>
               <p
