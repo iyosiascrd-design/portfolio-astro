@@ -3,8 +3,8 @@ import React, {
   useRef,
   useEffect,
   useLayoutEffect,
-  useContext,
   memo,
+  useSyncExternalStore,
 } from "react"
 import {
   motion,
@@ -15,7 +15,6 @@ import gsap from "gsap"
 import ServicesWall from "../components/ServicesWall"
 import Expertise from "../components/Expertise"
 
-import { ViewportContext } from "../lib/viewport"
 import {
   TICKER_HEIGHT,
   TICKER_REVEAL,
@@ -30,6 +29,19 @@ import { prefetchHero, heroSlugFor, warmAllHeroes } from "../lib/heroPrefetch.js
 
 import MaskRevealText from "../components/MaskRevealText"
 import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
+
+// Replaces lib/viewport: reads the breakpoint straight from the browser.
+// The server snapshot is "wide" so the first client render matches the prerendered HTML.
+const useMinWidth = (px) =>
+  useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(`(min-width: ${px}px)`)
+      mq.addEventListener("change", onChange)
+      return () => mq.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia(`(min-width: ${px}px)`).matches,
+    () => true
+  )
 
 function smoothDamp(current, target, st, smoothTime, dt) {
   const omega = 2 / Math.max(0.0001, smoothTime)
@@ -380,7 +392,7 @@ function ScrollWords({ blocks }) {
 }
 
 export default function Home() {
-  const vp = useContext(ViewportContext)
+  const vp = { isMobile: !useMinWidth(768), isDesktop: useMinWidth(1024) }
   const navigate = useNavigate()
   const pageTransition = usePageTransition()
   const pageReady = usePageReady()

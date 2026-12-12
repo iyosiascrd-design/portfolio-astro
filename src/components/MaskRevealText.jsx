@@ -1,12 +1,23 @@
 // src/components/MaskRevealText.jsx
 
-import React, { useLayoutEffect, useRef, useMemo } from "react"
+import React, { useLayoutEffect, useRef, useMemo, useSyncExternalStore } from "react"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { useContext } from "react"
-import { ViewportContext } from "../lib/viewport"
 
 gsap.registerPlugin(ScrollTrigger)
+
+// Replaces lib/viewport: reads the breakpoint straight from the browser.
+// The server snapshot is "wide" so the first client render matches the prerendered HTML.
+const useMinWidth = (px) =>
+  useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(`(min-width: ${px}px)`)
+      mq.addEventListener("change", onChange)
+      return () => mq.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia(`(min-width: ${px}px)`).matches,
+    () => true
+  )
 
 const LINES_FROM = { md: 768, lg: 1024 }
 const PAD_Y = "0.14em"
@@ -30,9 +41,8 @@ export default function MaskRevealText({
     active,
     className = "",
 }) {
-    const vp = useContext(ViewportContext)
-    const viewportWidth =
-        vp?.width ?? (typeof window !== "undefined" ? window.innerWidth : 1440)
+    const isMd = useMinWidth(LINES_FROM.md)
+    const isLg = useMinWidth(LINES_FROM.lg)
 
     const containerRef = useRef(null)
     const Tag = as
@@ -41,7 +51,7 @@ export default function MaskRevealText({
     const useLines =
         isString &&
         mode === "lines" &&
-        (!linesFrom || viewportWidth >= (LINES_FROM[linesFrom] ?? 0))
+        (!linesFrom || (linesFrom === "md" ? isMd : linesFrom === "lg" ? isLg : true))
     const useLetters = mode === "letters"
 
     const tokens = useMemo(() => {

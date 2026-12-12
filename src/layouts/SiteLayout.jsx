@@ -1,6 +1,6 @@
 // src/layouts/SiteLayout.jsx
 
-import React, { Suspense, useRef, useEffect, useLayoutEffect, useState, useCallback } from "react"
+import React, { Suspense, useRef, useEffect, useLayoutEffect, useState, useCallback, useSyncExternalStore } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { motion, useMotionValue, useTransform, useSpring, useReducedMotion, cubicBezier } from "framer-motion"
 import { ArrowUp } from "lucide-react"
@@ -12,8 +12,20 @@ import FitText from "../components/FitText"
 import { PageTransitionProvider, TransitionMain, usePageTransition } from "../components/PageTransitionOverlay"
 import Preloader from "../components/Preloader"
 
-import { useViewport, ViewportContext } from "../lib/viewport"
 import { RESPONSIVE_CSS } from "../lib/responsiveCss"
+
+// Replaces lib/viewport: reads the breakpoint straight from the browser.
+// The server snapshot is "wide" so the first client render matches the prerendered HTML.
+const useMinWidth = (px) =>
+  useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(`(min-width: ${px}px)`)
+      mq.addEventListener("change", onChange)
+      return () => mq.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia(`(min-width: ${px}px)`).matches,
+    () => true
+  )
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -498,7 +510,7 @@ function FooterNavLink({ href, label, scrollToTarget }) {
 }
 
 function SiteLayoutInternal() {
-  const vp = useViewport()
+  const isMobile = !useMinWidth(768)
   const { pathname } = useLocation()
   const footerTheme = FOOTER_THEMES[pathname] || FOOTER_THEMES.default
   const lenisRef = useRef(NATIVE_SCROLL)
@@ -587,105 +599,103 @@ function SiteLayoutInternal() {
   const headerDark = headerLight && !headerOnFooter
 
   return (
-    <ViewportContext.Provider value={vp}>
-      <PageTransitionProvider>
-        <Preloader lenisRef={lenisRef} />
-        <div className="relative w-full overflow-x-clip bg-[var(--bg-dark)] selection:bg-black selection:text-white">
-          <style>{RESPONSIVE_CSS}</style>
+    <PageTransitionProvider>
+      <Preloader lenisRef={lenisRef} />
+      <div className="relative w-full overflow-x-clip bg-[var(--bg-dark)] selection:bg-black selection:text-white">
+        <style>{RESPONSIVE_CSS}</style>
 
-          <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
+        <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
 
-          <TransitionMain className="relative z-10 bg-[var(--bg-dark)] overflow-clip">
-            <Suspense fallback={null}>
-              <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
-            </Suspense>
-          </TransitionMain>
+        <TransitionMain className="relative z-10 bg-[var(--bg-dark)] overflow-clip">
+          <Suspense fallback={null}>
+            <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
+          </Suspense>
+        </TransitionMain>
 
-          <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
+        <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
 
-          <motion.footer
-            className="absolute md:fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
-            style={{
-              visibility: footerVisibility,
-              backgroundColor: footerTheme.bg,
-              "--fm-list-size": `${FOOTER_MOBILE.listFontSize}px`,
-              "--fm-label-size": `${FOOTER_MOBILE.labelFontSize}px`,
-              "--fm-gap": `${FOOTER_MOBILE.listsToHeadlineGap}px`,
-            }}
-          >
-            <motion.div style={{ scale: glassScale }} className="absolute inset-0 z-0 will-change-transform">
-              <LazyFooterGlass palette={footerTheme.palette} />
-            </motion.div>
-            <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={vp.isMobile} active={footerMotionActive} />
+        <motion.footer
+          className="absolute md:fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
+          style={{
+            visibility: footerVisibility,
+            backgroundColor: footerTheme.bg,
+            "--fm-list-size": `${FOOTER_MOBILE.listFontSize}px`,
+            "--fm-label-size": `${FOOTER_MOBILE.labelFontSize}px`,
+            "--fm-gap": `${FOOTER_MOBILE.listsToHeadlineGap}px`,
+          }}
+        >
+          <motion.div style={{ scale: glassScale }} className="absolute inset-0 z-0 will-change-transform">
+            <LazyFooterGlass palette={footerTheme.palette} />
+          </motion.div>
+          <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={isMobile} active={footerMotionActive} />
 
-            <div className="relative z-10 grid grid-cols-2 md:grid-cols-12 gap-x-[16px] gap-y-[128px] md:gap-y-[48px] lg:gap-y-0 mt-auto items-stretch">
-              <div className="col-span-2 md:col-span-12 lg:col-span-6 flex flex-col items-start justify-between text-left">
-                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.logo} className="self-start">
-                  <FooterLogoLink scrollToTarget={scrollToTarget} />
-                </RiseMask>
-                <p className="P1 rwd-balance !text-white/80 max-w-[520px] lg:max-w-none m-0">
-                  {FOOTER_TAGLINE_LINES.map((line, i) => {
-                    const k = FOOTER_TAGLINE_LINES.length - 1 - i
-                    const start = FOOTER_RANGES.taglineStart + k * FOOTER_RANGES.taglineStep
-                    return <RiseMask key={line} progress={footerRevealSmooth} range={[start, start + FOOTER_RANGES.taglineLength]}>{line}</RiseMask>
-                  })}
-                </p>
-              </div>
-
-              <div className="col-span-1 md:col-span-6 lg:col-start-8 lg:col-span-3">
-                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
-                  <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">NAVIGATION</p>
-                </RiseMask>
-                <nav className="flex flex-col gap-[6px] md:gap-0">
-                  {FOOTER_NAV.map(({ label, href }, i) => (
-                    <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
-                      <FooterNavLink href={href} label={label} scrollToTarget={scrollToTarget} />
-                    </RiseMask>
-                  ))}
-                </nav>
-              </div>
-
-              <div className="col-span-1 md:col-span-6 lg:col-start-11 lg:col-span-2">
-                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
-                  <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">SOCIALS</p>
-                </RiseMask>
-                <div className="flex flex-col gap-[6px] md:gap-0">
-                  {FOOTER_SOCIALS.map(({ label, href }, i) => (
-                    <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
-                      <RollingLink href={href} target="_blank" rel="noopener noreferrer" className="H5 max-md:!text-[length:var(--fm-list-size)] text-white transition-colors duration-200 hover:text-white/80">{label}</RollingLink>
-                    </RiseMask>
-                  ))}
-                </div>
-              </div>
+          <div className="relative z-10 grid grid-cols-2 md:grid-cols-12 gap-x-[16px] gap-y-[128px] md:gap-y-[48px] lg:gap-y-0 mt-auto items-stretch">
+            <div className="col-span-2 md:col-span-12 lg:col-span-6 flex flex-col items-start justify-between text-left">
+              <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.logo} className="self-start">
+                <FooterLogoLink scrollToTarget={scrollToTarget} />
+              </RiseMask>
+              <p className="P1 rwd-balance !text-white/80 max-w-[520px] lg:max-w-none m-0">
+                {FOOTER_TAGLINE_LINES.map((line, i) => {
+                  const k = FOOTER_TAGLINE_LINES.length - 1 - i
+                  const start = FOOTER_RANGES.taglineStart + k * FOOTER_RANGES.taglineStep
+                  return <RiseMask key={line} progress={footerRevealSmooth} range={[start, start + FOOTER_RANGES.taglineLength]}>{line}</RiseMask>
+                })}
+              </p>
             </div>
 
-            <div className="relative z-10">
-              <a href="mailto:info@iyosiasdesign.com" className="group block no-underline cursor-pointer">
-                <FitText as="h2" wrapperClassName="mt-[var(--fm-gap)] md:mt-[48px]" className="font-[family-name:BDO_Grotesk,var(--font-heading),sans-serif] font-medium tracking-[-0.04em] leading-[0.8] select-none text-white">
-                  <span className="relative block overflow-hidden py-[0.2em] -my-[0.2em]">
-                    <span className="block transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-[160%] will-change-transform">{headlineWords}</span>
-                    <span aria-hidden="true" className="absolute inset-x-0 top-[0.2em] block translate-y-[160%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">{headlineWords}</span>
-                  </span>
-                </FitText>
-              </a>
+            <div className="col-span-1 md:col-span-6 lg:col-start-8 lg:col-span-3">
+              <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
+                <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">NAVIGATION</p>
+              </RiseMask>
+              <nav className="flex flex-col gap-[6px] md:gap-0">
+                {FOOTER_NAV.map(({ label, href }, i) => (
+                  <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
+                    <FooterNavLink href={href} label={label} scrollToTarget={scrollToTarget} />
+                  </RiseMask>
+                ))}
+              </nav>
             </div>
 
-            <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.bar} className="relative z-10 w-full mt-[24px] md:mt-[32px]">
-              <div className="flex justify-between w-full text-[var(--text-dark-secondary)]">
-                <button onClick={() => scrollToTarget(0, { duration: 1.6 })} className="group H6 !text-[12px] md:!text-[14px] inline-flex items-center gap-[6px] whitespace-nowrap uppercase tracking-normal hover:text-white transition-colors cursor-pointer bg-transparent border-0 p-0 text-[var(--text-dark-secondary)]">
-                  <span className="relative inline-block overflow-hidden leading-[1.15]">
-                    <span className="block transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-full will-change-transform">BACK TO THE TOP</span>
-                    <span aria-hidden="true" className="absolute inset-0 block translate-y-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">BACK TO THE TOP</span>
-                  </span>
-                  <NudgeArrowUp />
-                </button>
-                <span className="H6 !text-[12px] md:!text-[14px] whitespace-nowrap uppercase tracking-normal">©2026 IYOSIAS</span>
+            <div className="col-span-1 md:col-span-6 lg:col-start-11 lg:col-span-2">
+              <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
+                <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">SOCIALS</p>
+              </RiseMask>
+              <div className="flex flex-col gap-[6px] md:gap-0">
+                {FOOTER_SOCIALS.map(({ label, href }, i) => (
+                  <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
+                    <RollingLink href={href} target="_blank" rel="noopener noreferrer" className="H5 max-md:!text-[length:var(--fm-list-size)] text-white transition-colors duration-200 hover:text-white/80">{label}</RollingLink>
+                  </RiseMask>
+                ))}
               </div>
-            </RiseMask>
-          </motion.footer>
-        </div>
-      </PageTransitionProvider>
-    </ViewportContext.Provider>
+            </div>
+          </div>
+
+          <div className="relative z-10">
+            <a href="mailto:info@iyosiasdesign.com" className="group block no-underline cursor-pointer">
+              <FitText as="h2" wrapperClassName="mt-[var(--fm-gap)] md:mt-[48px]" className="font-[family-name:BDO_Grotesk,var(--font-heading),sans-serif] font-medium tracking-[-0.04em] leading-[0.8] select-none text-white">
+                <span className="relative block overflow-hidden py-[0.2em] -my-[0.2em]">
+                  <span className="block transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-[160%] will-change-transform">{headlineWords}</span>
+                  <span aria-hidden="true" className="absolute inset-x-0 top-[0.2em] block translate-y-[160%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">{headlineWords}</span>
+                </span>
+              </FitText>
+            </a>
+          </div>
+
+          <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.bar} className="relative z-10 w-full mt-[24px] md:mt-[32px]">
+            <div className="flex justify-between w-full text-[var(--text-dark-secondary)]">
+              <button onClick={() => scrollToTarget(0, { duration: 1.6 })} className="group H6 !text-[12px] md:!text-[14px] inline-flex items-center gap-[6px] whitespace-nowrap uppercase tracking-normal hover:text-white transition-colors cursor-pointer bg-transparent border-0 p-0 text-[var(--text-dark-secondary)]">
+                <span className="relative inline-block overflow-hidden leading-[1.15]">
+                  <span className="block transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-full will-change-transform">BACK TO THE TOP</span>
+                  <span aria-hidden="true" className="absolute inset-0 block translate-y-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">BACK TO THE TOP</span>
+                </span>
+                <NudgeArrowUp />
+              </button>
+              <span className="H6 !text-[12px] md:!text-[14px] whitespace-nowrap uppercase tracking-normal">©2026 IYOSIAS</span>
+            </div>
+          </RiseMask>
+        </motion.footer>
+      </div>
+    </PageTransitionProvider>
   )
 }
 
