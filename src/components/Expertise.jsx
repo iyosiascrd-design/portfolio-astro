@@ -121,7 +121,7 @@ function MaskedImage({
   )
 }
 
-// Desktop cursor preview: animates on the first hover, then shows directly on later switches.
+// Desktop cursor preview: animates on the first hover in the section, then shows immediately.
 function PreviewImage({ src, show, instantShow }) {
   return (
     <MaskedImage
@@ -155,9 +155,31 @@ export default function Expertise() {
   // Which row is active (-1 = none yet). An IntersectionObserver watches a thin band at the
   // reading line, so nothing runs on every scroll event and nothing forces layout.
   const [activeRow, setActiveRow] = useState(-1)
+  const containerRef = useRef(null)
   const listRef = useRef(null)
   const rowRefs = useRef([])
   const scrollSpeedRef = useRef(0)
+
+  // Reset desktop "first image animates" state when leaving the Expertise section.
+  useEffect(() => {
+    const section = containerRef.current
+    if (!section || typeof IntersectionObserver === "undefined") return
+
+    const sectionObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) {
+            setHasAnimatedPreview(false)
+            setHovered(null)
+          }
+        })
+      },
+      { threshold: 0 }
+    )
+
+    sectionObserver.observe(section)
+    return () => sectionObserver.disconnect()
+  }, [])
 
   // Track scroll speed (px/ms) passively so slow scrolls get a longer, smoother reveal
   // and fast scrolls stay closer to the current brisk timing.
@@ -236,7 +258,7 @@ export default function Expertise() {
   }
 
   return (
-    <div id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
+    <div ref={containerRef} id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
       <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
 
       <ul ref={listRef} className="m-0 p-0 list-none w-full border-b border-black/10">
