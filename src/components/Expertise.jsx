@@ -311,7 +311,7 @@ export default function Expertise() {
 
   return (
     <div ref={containerRef} id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
-      <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
+      <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
 
       <ul
         ref={listRef}
@@ -329,7 +329,7 @@ export default function Expertise() {
             style={{ transitionTimingFunction: TEXT_EASE }}
             className="group border-t border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_360px] text-[#d1d1d6] data-[active=true]:text-black transition-colors duration-[700ms] motion-reduce:transition-none"
           >
-            <h3 className="H3 rwd-pretty col-span-2 md:col-span-1 m-0 !uppercase !font-semibold sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1]">{item.title}</h3>
+            <h3 className="H2 rwd-pretty col-span-2 md:col-span-1 m-0 !uppercase !font-semibold sm:max-md:portrait:!text-[48px] sm:max-md:portrait:!leading-[1.1]">{item.title}</h3>
             <div>
               <p className="H6 m-0 !text-[17px] !leading-[1.35]">{item.text}</p>
               <p

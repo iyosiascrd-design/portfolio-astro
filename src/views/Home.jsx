@@ -87,7 +87,7 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] !uppercase"
+  "H2 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[48px] sm:max-md:portrait:!leading-[1.1] w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
@@ -946,17 +946,17 @@ export default function Home() {
           id="about"
           className="relative z-10 flex flex-col w-full lg:min-h-screen pt-[80px] md:pt-[120px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
         >
-          <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[40px] !normal-case text-[#111]">
-            About me
-          </p>
-
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
-            <div className="flex-shrink-0 self-end lg:order-2 lg:self-stretch">
+            <div className="flex-shrink-0 lg:self-stretch">
               <AboutPortrait />
             </div>
 
             <div className="flex-1 flex flex-col w-full min-w-0">
               <div className="flex flex-col">
+                <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">
+                  About me
+                </p>
+
                 <ScrollWords blocks={ABOUT_BLOCKS} />
               </div>
 
