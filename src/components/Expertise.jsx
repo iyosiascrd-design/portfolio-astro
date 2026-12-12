@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { motion, useMotionValue, useSpring } from "framer-motion"
 import gsap from "gsap"
 
@@ -16,6 +16,12 @@ const TEXT_EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 const SLOW_SPEED = 0.25
 const FAST_SPEED = 2.2
 
+// Ignore row switches while the page is scrolling under a stationary cursor
+const SCROLL_HOVER_GUARD = 0.05
+
+const HIDDEN = "inset(0% 0% 100% 0%)"
+const SHOWN = "inset(0% 0% 0% 0%)"
+
 function getSpeedFactor(velocityPxPerMs) {
   const speed = Math.abs(velocityPxPerMs)
   if (speed <= SLOW_SPEED) return 1
@@ -23,15 +29,11 @@ function getSpeedFactor(velocityPxPerMs) {
   return 1 - (speed - SLOW_SPEED) / (FAST_SPEED - SLOW_SPEED)
 }
 
-function MaskedImage({
-  src,
-  active,
-  scrollSpeedRef,
-  desktop = false,
-  instantShow = false,
-  className = "",
-  style = {},
-}) {
+/* -------------------------------------------------------------------------- */
+/* Mobile / tablet row image (unchanged behaviour, desktop branch removed)    */
+/* -------------------------------------------------------------------------- */
+
+function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }) {
   const wrapRef = useRef(null)
   const imgRef = useRef(null)
 
@@ -45,29 +47,25 @@ function MaskedImage({
       gsap.killTweensOf([wrap, img])
 
       if (!active) {
-        gsap.set(wrap, { clipPath: "inset(0% 0% 100% 0%)" })
+        gsap.set(wrap, { clipPath: HIDDEN })
         gsap.set(img, { opacity: 0, scale: 1 })
         return
       }
 
-      if (reduced || (desktop && instantShow)) {
-        gsap.set(wrap, { clipPath: "inset(0% 0% 0% 0%)" })
+      if (reduced) {
+        gsap.set(wrap, { clipPath: SHOWN })
         gsap.set(img, { opacity: 1, scale: 1 })
         return
       }
 
-      const slowFactor = desktop ? 0 : getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
-      const duration = desktop ? 0.62 : 0.85 + slowFactor * 0.4
-      const startScale = desktop ? 1.05 : 1.05 + slowFactor * 0.015
+      const slowFactor = getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
+      const duration = 0.85 + slowFactor * 0.4
+      const startScale = 1.05 + slowFactor * 0.015
 
       gsap.fromTo(
         wrap,
-        { clipPath: "inset(0% 0% 100% 0%)" },
-        {
-          clipPath: "inset(0% 0% 0% 0%)",
-          duration,
-          ease: "power3.out",
-        }
+        { clipPath: HIDDEN },
+        { clipPath: SHOWN, duration, ease: "power3.out" }
       )
 
       gsap.fromTo(
@@ -84,12 +82,12 @@ function MaskedImage({
     }, wrapRef)
 
     return () => ctx.revert()
-  }, [active, desktop, instantShow, scrollSpeedRef])
+  }, [active, scrollSpeedRef])
 
   return (
     <div
       ref={wrapRef}
-      style={{ clipPath: "inset(0% 0% 100% 0%)", ...style }}
+      style={{ clipPath: HIDDEN, ...style }}
       className={`overflow-hidden ${className}`}
     >
       <img
@@ -101,18 +99,6 @@ function MaskedImage({
         className="w-full h-full object-contain will-change-[transform,opacity]"
       />
     </div>
-  )
-}
-
-function PreviewImage({ src, show, instantShow }) {
-  return (
-    <MaskedImage
-      src={src}
-      active={show}
-      desktop
-      instantShow={instantShow}
-      className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px]"
-    />
   )
 }
 
@@ -129,9 +115,71 @@ function RowImage({ src, index, active, scrollSpeedRef }) {
   )
 }
 
+/* -------------------------------------------------------------------------- */
+/* Desktop cursor preview: one persistent follower with stacked image layers  */
+/* -------------------------------------------------------------------------- */
+
+function PreviewStack({ items, index, visible }) {
+  const wrapRef = useRef(null)
+  const layerRefs = useRef([])
+
+  // Preload + decode every image so a swap never shows an undecoded frame
+  useEffect(() => {
+    items.forEach((item) => {
+      const im = new Image()
+      im.src = item.image
+      im.decode?.().catch(() => {})
+    })
+    gsap.set(wrapRef.current, { opacity: 0, scale: 0.9 })
+    return () => gsap.killTweensOf(wrapRef.current)
+  }, [items])
+
+  // Only the container animates, and only when the pointer enters / leaves the list
+  useEffect(() => {
+    gsap.to(wrapRef.current, {
+      opacity: visible ? 1 : 0,
+      scale: visible ? 1 : 0.9,
+      duration: visible ? 0.5 : 0.3,
+      ease: visible ? "expo.out" : "power3.in",
+      overwrite: "auto",
+    })
+  }, [visible])
+
+  // Row switch is an instant swap, applied before paint so there is never an in-between frame
+  useLayoutEffect(() => {
+    layerRefs.current.forEach((layer, i) => {
+      if (!layer) return
+      layer.style.opacity = i === index ? "1" : "0"
+    })
+  }, [index])
+
+  return (
+    <div
+      ref={wrapRef}
+      className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px] opacity-0 will-change-[transform,opacity]"
+    >
+      {items.map((item, i) => (
+        <img
+          key={item.image}
+          ref={(el) => (layerRefs.current[i] = el)}
+          src={item.image}
+          alt=""
+          decoding="async"
+          style={{ opacity: 0 }}
+          className="absolute inset-0 w-full h-full object-contain"
+        />
+      ))}
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Section                                                                    */
+/* -------------------------------------------------------------------------- */
+
 export default function Expertise() {
-  const [hovered, setHovered] = useState(null)
-  const [seenRows, setSeenRows] = useState({})
+  const [hovered, setHovered] = useState(-1) // stays on the last row while inside the list
+  const [listHover, setListHover] = useState(false)
   const [activeRow, setActiveRow] = useState(-1)
 
   const containerRef = useRef(null)
@@ -139,6 +187,7 @@ export default function Expertise() {
   const rowRefs = useRef([])
   const scrollSpeedRef = useRef(0)
 
+  // Reset hover state when the section leaves the viewport
   useEffect(() => {
     const section = containerRef.current
     if (!section || typeof IntersectionObserver === "undefined") return
@@ -147,8 +196,8 @@ export default function Expertise() {
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) {
-            setSeenRows({})
-            setHovered(null)
+            setListHover(false)
+            setHovered(-1)
           }
         })
       },
@@ -159,6 +208,7 @@ export default function Expertise() {
     return () => sectionObserver.disconnect()
   }, [])
 
+  // Scroll velocity tracking
   useEffect(() => {
     let lastY = window.scrollY
     let lastTime = performance.now()
@@ -185,6 +235,7 @@ export default function Expertise() {
     }
   }, [])
 
+  // Scroll-line driven active row (mobile / touch / outside the list)
   useEffect(() => {
     const list = listRef.current
     if (!list || typeof IntersectionObserver === "undefined") return
@@ -218,12 +269,14 @@ export default function Expertise() {
     }
   }, [])
 
-  const shownRow = hovered !== null ? hovered : activeRow
+  // While the pointer is in the list, hover wins; otherwise the scroll line does
+  const shownRow = listHover && hovered >= 0 ? hovered : activeRow
 
+  // Cursor follower
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const sx = useSpring(x, { stiffness: 380, damping: 34 })
-  const sy = useSpring(y, { stiffness: 380, damping: 34 })
+  const sx = useSpring(x, { stiffness: 380, damping: 34, mass: 0.6 })
+  const sy = useSpring(y, { stiffness: 380, damping: 34, mass: 0.6 })
 
   const follow = (e) => {
     if (e.pointerType !== "mouse") return
@@ -231,26 +284,48 @@ export default function Expertise() {
     y.set(e.clientY)
   }
 
+  const handleListEnter = (e) => {
+    if (e.pointerType !== "mouse") return
+    // Jump only when entering the list from outside, never between rows
+    x.jump(e.clientX)
+    y.jump(e.clientY)
+    sx.jump(e.clientX)
+    sy.jump(e.clientY)
+    // Pick the row under the pointer now, so the container fades in already showing the right image
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest("li")
+    const i = rowRefs.current.indexOf(row)
+    if (i !== -1) setHovered(i)
+    setListHover(true)
+  }
+
+  const handleListLeave = (e) => {
+    if (e.pointerType !== "mouse") return
+    setListHover(false)
+  }
+
+  const activateRow = (e, i) => {
+    if (e.pointerType !== "mouse") return
+    if (Math.abs(scrollSpeedRef.current) > SCROLL_HOVER_GUARD) return
+    setHovered((prev) => (prev === i ? prev : i))
+  }
+
   return (
     <div ref={containerRef} id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
       <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
 
-      <ul ref={listRef} className="m-0 p-0 list-none w-full border-b border-black/10">
+      <ul
+        ref={listRef}
+        onPointerEnter={handleListEnter}
+        onPointerLeave={handleListLeave}
+        className="m-0 p-0 list-none w-full border-b border-black/10"
+      >
         {ITEMS.map((item, i) => (
           <li
             key={item.title}
             ref={(el) => (rowRefs.current[i] = el)}
             data-active={shownRow === i}
-            onPointerEnter={(e) => {
-              if (e.pointerType !== "mouse") return
-              x.jump(e.clientX)
-              y.jump(e.clientY)
-              sx.jump(e.clientX)
-              sy.jump(e.clientY)
-              setHovered(i)
-              setSeenRows((prev) => ({ ...prev, [i]: true }))
-            }}
-            onPointerLeave={() => setHovered(null)}
+            onPointerEnter={(e) => activateRow(e, i)}
+            onPointerMove={(e) => activateRow(e, i)}
             style={{ transitionTimingFunction: TEXT_EASE }}
             className="group border-t border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_360px] text-[#d1d1d6] data-[active=true]:text-black transition-colors duration-[700ms] motion-reduce:transition-none"
           >
@@ -269,15 +344,12 @@ export default function Expertise() {
         ))}
       </ul>
 
-      <motion.div aria-hidden="true" style={{ x: sx, y: sy }} className="fixed top-0 left-0 z-40 hidden lg:block pointer-events-none">
-        {ITEMS.map((item, i) => (
-          <PreviewImage
-            key={item.image}
-            src={item.image}
-            show={hovered === i}
-            instantShow={Boolean(seenRows[i])}
-          />
-        ))}
+      <motion.div
+        aria-hidden="true"
+        style={{ x: sx, y: sy }}
+        className="fixed top-0 left-0 z-40 hidden lg:block pointer-events-none"
+      >
+        <PreviewStack items={ITEMS} index={hovered} visible={listHover} />
       </motion.div>
     </div>
   )

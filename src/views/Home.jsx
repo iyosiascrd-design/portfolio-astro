@@ -6,14 +6,13 @@ import React, {
   memo,
   useSyncExternalStore,
 } from "react"
-import {
-  motion,
-  useInView,
-} from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
 import ServicesWall from "../components/ServicesWall"
 import Expertise from "../components/Expertise"
+import GradientBridge from "../components/GradientBridge"
+import AboutPortrait from "../components/AboutPortrait"
+import ScrollWords from "../components/ScrollWords"
 
 import {
   TICKER_HEIGHT,
@@ -53,8 +52,6 @@ function smoothDamp(current, target, st, smoothTime, dt) {
   return target + (change + temp) * decay
 }
 
-const SMOOTH_SLIDE_EASE = [0.22, 1, 0.36, 1]
-
 const TICKER_PRIORITY_COUNT = 4
 const TICKER_MOBILE_PRIORITY_COUNT = 2
 const TICKER_START_DELAY = 1200
@@ -88,6 +85,20 @@ const TICKER_MOBILE = {
 
 const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352px"
 
+
+const ABOUT_TEXT_CLASS =
+  "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] !uppercase"
+
+const ABOUT_BLOCKS = [
+  {
+    text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee, technology, consumer products, and social impact.",
+    className: `${ABOUT_TEXT_CLASS} mb-[32px] md:mb-[48px] lg:mb-[64px]`,
+  },
+  {
+    text: "Great brands win on distinction, not volume. I turn complex ideas into identities that define their category.",
+    className: `${ABOUT_TEXT_CLASS} mb-0`,
+  },
+]
 
 const SERVICES_DATA = [
   {
@@ -354,128 +365,6 @@ const TickerSlide = memo(
     a.fetchPriority === b.fetchPriority &&
     a.isClone === b.isClone
 )
-
-function AboutPortrait() {
-  const ref = useRef(null)
-  const inView = useInView(ref, { once: true, amount: 0.3 })
-  return (
-    <div ref={ref} className="w-[160px] h-[211px] md:w-[217px] md:h-[286px] lg:sticky lg:top-[120px]">
-      <motion.div
-        initial={false}
-        animate={{ clipPath: inView ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)" }}
-        transition={{ duration: 1.2, ease: SMOOTH_SLIDE_EASE }}
-        className="relative w-full h-full bg-[var(--bg-surface-light)] isolate overflow-hidden"
-      >
-        <motion.img
-          src="/portrait.webp"
-          alt="Iyosias Portrait"
-          loading="eager"
-          decoding="sync"
-          initial={false}
-          animate={{ scale: inView ? 1 : 1.25 }}
-          transition={{ duration: 1.6, ease: SMOOTH_SLIDE_EASE }}
-          className="object-cover w-full h-full grayscale"
-        />
-      </motion.div>
-    </div>
-  )
-}
-
-// About text: every word starts light grey and turns to the text colour as you scroll.
-// Both paragraphs are one continuous reveal. Colours are written straight to the DOM on a
-// requestAnimationFrame, so scrolling never re-renders React.
-const REVEAL_FROM = [209, 209, 214] // #d1d1d6
-const REVEAL_TO = [17, 17, 17] // #111
-const REVEAL_EDGE = 4 // how many words are mid-fade at once (the soft edge)
-const REVEAL_START = 0.85 // reveal begins when the text top reaches 85% down the screen
-const REVEAL_END = 0.5 // and is complete when the text bottom reaches 50% down the screen
-
-const mixRgb = (t) =>
-  `rgb(${REVEAL_FROM.map((from, k) => Math.round(from + (REVEAL_TO[k] - from) * t)).join(",")})`
-
-function ScrollWords({ blocks }) {
-  const rootRef = useRef(null)
-  const wordRefs = useRef([])
-
-  const wordsByBlock = blocks.map((block) => block.text.split(" "))
-  let total = 0
-  const offsets = wordsByBlock.map((words) => {
-    const start = total
-    total += words.length
-    return start
-  })
-
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    const words = wordRefs.current.filter(Boolean)
-    const n = words.length
-    if (!n) return
-
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    if (reduce) {
-      words.forEach((el) => (el.style.color = mixRgb(1)))
-      return
-    }
-
-    const last = new Array(n).fill(-1)
-    let ticking = false
-
-    const update = () => {
-      ticking = false
-      const vh = window.innerHeight
-      const rect = root.getBoundingClientRect()
-      const startLine = vh * REVEAL_START
-      const endLine = vh * REVEAL_END
-      const span = startLine - (endLine - rect.height)
-      const progress = Math.min(1, Math.max(0, (startLine - rect.top) / span))
-
-      for (let i = 0; i < n; i++) {
-        const raw = (progress * (n + REVEAL_EDGE) - i) / REVEAL_EDGE
-        const t = Math.min(1, Math.max(0, raw))
-        const q = Math.round(t * 64)
-        if (q === last[i]) continue
-        last[i] = q
-        words[i].style.color = mixRgb(q / 64)
-      }
-    }
-
-    const onScroll = () => {
-      if (ticking) return
-      ticking = true
-      requestAnimationFrame(update)
-    }
-
-    update()
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", onScroll)
-    document.fonts?.ready?.then(onScroll)
-    return () => {
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", onScroll)
-    }
-  }, [])
-
-  return (
-    <div ref={rootRef}>
-      {blocks.map((block, b) => (
-        <p key={b} className={block.className}>
-          {wordsByBlock[b].map((word, w) => (
-            <React.Fragment key={w}>
-              <span
-                ref={(el) => (wordRefs.current[offsets[b] + w] = el)}
-                style={{ color: mixRgb(0), WebkitTextFillColor: "currentcolor" }}
-              >
-                {word}
-              </span>
-              {w < wordsByBlock[b].length - 1 ? " " : null}
-            </React.Fragment>
-          ))}
-        </p>
-      ))}
-    </div>
-  )
-}
 
 export default function Home() {
   const vp = { isMobile: !useMinWidth(768), isDesktop: useMinWidth(1024) }
@@ -1057,6 +946,8 @@ export default function Home() {
         </div>
       </div>
 
+      <GradientBridge />
+
         <section
           id="about"
           className="relative z-10 flex flex-col w-full lg:min-h-screen pt-[80px] md:pt-[120px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
@@ -1072,18 +963,7 @@ export default function Home() {
                   About me
                 </p>
 
-                <ScrollWords
-                  blocks={[
-                    {
-                      text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee, technology, consumer products, and social impact.",
-                      className: "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-[32px] md:mb-[48px] lg:mb-[64px] !uppercase",
-                    },
-                    {
-                      text: "Great brands win on distinction, not volume. I turn complex ideas into identities that define their category.",
-                      className: "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] mb-0 !uppercase",
-                    },
-                  ]}
-                />
+                <ScrollWords blocks={ABOUT_BLOCKS} />
               </div>
 
               <Expertise />
