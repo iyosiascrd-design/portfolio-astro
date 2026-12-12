@@ -87,7 +87,7 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H2 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[48px] sm:max-md:portrait:!leading-[1.1] w-full max-w-[900px] !uppercase"
+  "H3 about-text !font-semibold rwd-pretty w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
