@@ -42,7 +42,7 @@ export default function Expertise() {
             onPointerLeave={() => setHovered(null)}
             className="border-t border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_360px]"
           >
-            <h3 className="H2 col-span-2 md:col-span-1 m-0 !leading-[1.1] !tracking-[-0.02em] max-md:!text-[40px] text-[#111]">{item.title}</h3>
+            <h3 className="H3 rwd-pretty col-span-2 md:col-span-1 m-0 !uppercase sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] text-[#111]">{item.title}</h3>
             <div>
               <p className="H6 m-0 !text-[17px] !leading-[1.35] text-[#1d1d1f]">{item.text}</p>
               <p className="H6 m-0 mt-[10px] !text-[14px] !leading-[1.35] text-[#6e6e73]">{item.tools}</p>

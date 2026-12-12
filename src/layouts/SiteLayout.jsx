@@ -606,6 +606,7 @@ function SiteLayoutInternal() {
 
         <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
 
+        {/* No overflow-clip here: on iOS Safari it left a black band under the page while the toolbar collapsed. The wrapper above already clips horizontal overflow. */}
         <TransitionMain className="relative z-10 bg-[var(--bg-dark)]">
           <Suspense fallback={null}>
             <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
