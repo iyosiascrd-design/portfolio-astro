@@ -413,39 +413,6 @@ export default function Home() {
     }
   }, [pageReady])
 
-  // Safari: when the bottom toolbar collapses, the viewport grows and the new strip
-  // at the bottom shows the root background for a few frames before the page is
-  // painted into it. The root is dark, so over the white About section that strip
-  // flashes black. Keep the root colour matched to whatever is at the bottom edge.
-  useEffect(() => {
-    const el = document.getElementById("about")
-    if (!el) return
-    const root = document.documentElement
-    const body = document.body
-    const prevRoot = root.style.backgroundColor
-    const prevBody = body.style.backgroundColor
-    let last = null
-    const update = () => {
-      const r = el.getBoundingClientRect()
-      const y = window.innerHeight
-      const light = r.top <= y && r.bottom > y
-      if (light === last) return
-      last = light
-      const color = light ? "#ffffff" : ""
-      root.style.backgroundColor = color
-      body.style.backgroundColor = color
-    }
-    update()
-    window.addEventListener("scroll", update, { passive: true })
-    window.addEventListener("resize", update)
-    return () => {
-      window.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
-      root.style.backgroundColor = prevRoot
-      body.style.backgroundColor = prevBody
-    }
-  }, [pageReady])
-
   const workSectionRef = useRef(null)
 
   // ServicesWall reads the screen size while rendering, so it must not be server rendered.
