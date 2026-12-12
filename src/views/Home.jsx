@@ -87,7 +87,7 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H3 about-text !font-semibold rwd-pretty w-full max-w-[900px] !uppercase"
+  "H3 about-text !font-semibold rwd-pretty sm:max-md:portrait:!text-[42px] sm:max-md:portrait:!leading-[1.1] lg:max-xl:!text-[36px] lg:max-xl:!leading-[1.1] w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
@@ -953,7 +953,7 @@ export default function Home() {
 
             <div className="flex-1 flex flex-col w-full min-w-0">
               <div className="flex flex-col">
-                <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">
+                <p className="H6 pb-[4px] mb-[68px] !normal-case text-[#111]">
                   About me
                 </p>
 
