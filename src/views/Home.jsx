@@ -381,11 +381,97 @@ function AboutPortrait() {
   )
 }
 
+// About text: every word starts light grey and turns to the text colour as you scroll.
+// Both paragraphs are one continuous reveal. Colours are written straight to the DOM on a
+// requestAnimationFrame, so scrolling never re-renders React.
+const REVEAL_FROM = [209, 209, 214] // #d1d1d6
+const REVEAL_TO = [17, 17, 17] // #111
+const REVEAL_EDGE = 4 // how many words are mid-fade at once (the soft edge)
+const REVEAL_START = 0.85 // reveal begins when the text top reaches 85% down the screen
+const REVEAL_END = 0.5 // and is complete when the text bottom reaches 50% down the screen
+
+const mixRgb = (t) =>
+  `rgb(${REVEAL_FROM.map((from, k) => Math.round(from + (REVEAL_TO[k] - from) * t)).join(",")})`
+
 function ScrollWords({ blocks }) {
+  const rootRef = useRef(null)
+  const wordRefs = useRef([])
+
+  const wordsByBlock = blocks.map((block) => block.text.split(" "))
+  let total = 0
+  const offsets = wordsByBlock.map((words) => {
+    const start = total
+    total += words.length
+    return start
+  })
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const words = wordRefs.current.filter(Boolean)
+    const n = words.length
+    if (!n) return
+
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    if (reduce) {
+      words.forEach((el) => (el.style.color = mixRgb(1)))
+      return
+    }
+
+    const last = new Array(n).fill(-1)
+    let ticking = false
+
+    const update = () => {
+      ticking = false
+      const vh = window.innerHeight
+      const rect = root.getBoundingClientRect()
+      const startLine = vh * REVEAL_START
+      const endLine = vh * REVEAL_END
+      const span = startLine - (endLine - rect.height)
+      const progress = Math.min(1, Math.max(0, (startLine - rect.top) / span))
+
+      for (let i = 0; i < n; i++) {
+        const raw = (progress * (n + REVEAL_EDGE) - i) / REVEAL_EDGE
+        const t = Math.min(1, Math.max(0, raw))
+        const q = Math.round(t * 64)
+        if (q === last[i]) continue
+        last[i] = q
+        words[i].style.color = mixRgb(q / 64)
+      }
+    }
+
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(update)
+    }
+
+    update()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", onScroll)
+    document.fonts?.ready?.then(onScroll)
+    return () => {
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", onScroll)
+    }
+  }, [])
+
   return (
-    <div>
+    <div ref={rootRef}>
       {blocks.map((block, b) => (
-        <p key={b} className={block.className}>{block.text}</p>
+        <p key={b} className={block.className}>
+          {wordsByBlock[b].map((word, w) => (
+            <React.Fragment key={w}>
+              <span
+                ref={(el) => (wordRefs.current[offsets[b] + w] = el)}
+                style={{ color: mixRgb(0), WebkitTextFillColor: "currentcolor" }}
+              >
+                {word}
+              </span>
+              {w < wordsByBlock[b].length - 1 ? " " : null}
+            </React.Fragment>
+          ))}
+        </p>
       ))}
     </div>
   )

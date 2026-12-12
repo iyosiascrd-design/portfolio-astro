@@ -31,14 +31,17 @@ const SOCIALS_LEFT = [
 
 const BDO_FONT = "![font-family:'BDO_Grotesk','BDO_Grotesk_Variable','BDO Grotesk',system-ui,sans-serif]"
 
-const NAV_TEXT = `Nav ${BDO_FONT} !text-[16px] !leading-none uppercase`
+const NAV_TEXT = `Nav ${BDO_FONT} !text-[16px] !leading-none !tracking-[0.02em] uppercase`
 
-const MENU_BTN_TEXT = `${BDO_FONT} !font-semibold !text-[16px] !leading-none uppercase`
+const MENU_BTN_TEXT = `${BDO_FONT} !font-semibold !text-[16px] !leading-none !tracking-[0.02em] uppercase`
 
 const MENU_BTN = "inline-flex shrink-0 items-center whitespace-nowrap cursor-pointer"
 const MENU_BOX = "w-[77px] h-[26px] justify-center"
 
 const ROLL = { duration: 0.6, ease: "power3.inOut", padY: 0.12, offset: 128 }
+
+const prefersReducedMotion = () =>
+    typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 function Roll({ children, text, className = "", hover = true }) {
     const wrapRef = useRef(null)
@@ -58,7 +61,7 @@ function Roll({ children, text, className = "", hover = true }) {
         gsap.set(bottom, { yPercent: ROLL.offset })
 
         const to = (hovered) => {
-            const opts = { duration: ROLL.duration, ease: ROLL.ease, overwrite: "auto" }
+            const opts = { duration: prefersReducedMotion() ? 0 : ROLL.duration, ease: ROLL.ease, overwrite: "auto" }
             gsap.to(top, { yPercent: hovered ? -ROLL.offset : 0, ...opts })
             gsap.to(bottom, { yPercent: hovered ? 0 : ROLL.offset, ...opts })
         }
@@ -118,6 +121,11 @@ function Roll({ children, text, className = "", hover = true }) {
 function RollText({ text, className = "" }) {
     const wrapRef = useRef(null)
     const [active, setActive] = useState(false)
+    const [reduce, setReduce] = useState(false)
+
+    useEffect(() => {
+        setReduce(prefersReducedMotion())
+    }, [])
 
     useEffect(() => {
         const host = wrapRef.current?.closest("a,button")
@@ -155,9 +163,9 @@ function RollText({ text, className = "" }) {
                         aria-hidden="true"
                         className="relative inline-block"
                         style={{
-                            transform: active ? "translateY(-100%)" : "translateY(0)",
-                            transition: "transform 550ms cubic-bezier(0.25, 0.8, 0.25, 1)",
-                            transitionDelay: `${i * 18}ms`,
+                            transform: active && !reduce ? "translateY(-100%)" : "translateY(0)",
+                            transition: reduce ? "none" : "transform 380ms cubic-bezier(0.32, 0.72, 0, 1)",
+                            transitionDelay: `${i * 10}ms`,
                         }}
                     >
                         <span className="block">{glyph}</span>
@@ -203,14 +211,18 @@ function FitWidth({ children, className = "" }) {
     )
 }
 
-// `dark` = dark text, i.e. the white About section is under the header
-export default function Header({ dark = false, scrollToTarget }) {
+// The header is transparent with white text and mix-blend-difference, so the logo and text
+// invert automatically over whatever is behind them (the old `dark` prop is no longer needed).
+export default function Header({ scrollToTarget }) {
     const navigate = useNavigate()
     const location = useLocation()
     const pageTransition = usePageTransition()
 
     const [menuOpen, setMenuOpen] = useState(false)
     const [revealActive, setRevealActive] = useState(false)
+    const [scrolled, setScrolled] = useState(false)
+    const [hidden, setHidden] = useState(false)
+    const [activeTarget, setActiveTarget] = useState(null)
 
     const headerRef = useRef(null)
     const rowRef = useRef(null)
@@ -221,6 +233,7 @@ export default function Header({ dark = false, scrollToTarget }) {
     const closeLblCloseRef = useRef(null)
     const closePillRef = useRef(null)
     const landingRef = useRef(false)
+    const lockRef = useRef(0)
 
     useEffect(() => {
         const menuEl = mobileMenuRef.current
@@ -232,6 +245,7 @@ export default function Header({ dark = false, scrollToTarget }) {
         if (!menuEl || !menuBtn) return
 
         const isTablet = window.matchMedia("(min-width: 768px)").matches
+        const D = (n) => (prefersReducedMotion() ? 0 : n)
         const clear = "top,right,left,bottom,width,height,backgroundColor,borderRadius,clipPath,opacity,willChange"
         const CLEAR = "rgba(0,0,0,0)"
         const MENU_RADIUS = 16
@@ -282,7 +296,7 @@ export default function Header({ dark = false, scrollToTarget }) {
         if (menuOpen) {
             document.body.style.overflow = "hidden"
 
-            const opts = { duration: 0.85, ease: "expo.inOut" }
+            const opts = { duration: D(0.85), ease: "expo.inOut" }
 
             const wb = wordBox()
             gsap.set(menuEl, {
@@ -305,10 +319,10 @@ export default function Header({ dark = false, scrollToTarget }) {
                 gsap.set(lblMenu, { autoAlpha: 1 })
                 gsap.set(lblClose, { autoAlpha: 0 })
                 gsap.to(closeEl, { x: 0, y: 0, ...opts })
-                gsap.to(closeEl, { color: "#000000", duration: 0.35, delay: 0.1, ease: "power2.out" })
-                gsap.to(pill, { scale: 1, duration: 0.6, ease: "expo.inOut" })
-                gsap.to(lblMenu, { autoAlpha: 0, duration: 0.15, delay: 0.2, ease: "none" })
-                gsap.to(lblClose, { autoAlpha: 1, duration: 0.15, delay: 0.35, ease: "none" })
+                gsap.to(closeEl, { color: "#000000", duration: D(0.35), delay: D(0.1), ease: "power2.out" })
+                gsap.to(pill, { scale: 1, duration: D(0.6), ease: "expo.inOut" })
+                gsap.to(lblMenu, { autoAlpha: 0, duration: D(0.15), delay: D(0.2), ease: "none" })
+                gsap.to(lblClose, { autoAlpha: 1, duration: D(0.15), delay: D(0.35), ease: "none" })
             }
 
             gsap.to(menuEl, {
@@ -328,11 +342,13 @@ export default function Header({ dark = false, scrollToTarget }) {
         document.body.style.overflow = ""
 
         const finish = () => {
+            const hadFocus = menuEl.contains(document.activeElement)
             gsap.set(menuEl, { display: "none" })
             gsap.set(menuEl, { clearProps: clear })
             gsap.set(menuBtn, { clearProps: "opacity,visibility" })
             if (closeEl) gsap.set([closeEl, lblMenu, lblClose, pill], { clearProps: "opacity,visibility,transform,color" })
             setRevealActive(false)
+            if (hadFocus) menuBtn.focus({ preventScroll: true })
         }
 
         if (getComputedStyle(menuEl).display === "none") {
@@ -341,7 +357,7 @@ export default function Header({ dark = false, scrollToTarget }) {
         }
 
         const endColor = getComputedStyle(menuBtn).color
-        const opts = { duration: 0.75, ease: "expo.inOut" }
+        const opts = { duration: D(0.75), ease: "expo.inOut" }
 
         const wb = wordBox()
         gsap.set(menuEl, {
@@ -355,16 +371,102 @@ export default function Header({ dark = false, scrollToTarget }) {
         if (closeEl) {
             const cs = getComputedStyle(closeEl)
             gsap.to(closeEl, { ...closeOffset(cs, wb), ...opts })
-            gsap.to(closeEl, { color: endColor, duration: 0.3, delay: 0.2, ease: "power2.in" })
-            gsap.to(pill, { scale: 0, duration: 0.5, delay: 0.05, ease: "expo.inOut" })
-            gsap.to(lblClose, { autoAlpha: 0, duration: 0.15, delay: 0.05, ease: "none" })
-            gsap.to(lblMenu, { autoAlpha: 1, duration: 0.15, delay: 0.2, ease: "none" })
+            gsap.to(closeEl, { color: endColor, duration: D(0.3), delay: D(0.2), ease: "power2.in" })
+            gsap.to(pill, { scale: 0, duration: D(0.5), delay: D(0.05), ease: "expo.inOut" })
+            gsap.to(lblClose, { autoAlpha: 0, duration: D(0.15), delay: D(0.05), ease: "none" })
+            gsap.to(lblMenu, { autoAlpha: 1, duration: D(0.15), delay: D(0.2), ease: "none" })
         }
     }, [menuOpen])
 
     useEffect(() => {
         setMenuOpen(false)
     }, [location.pathname])
+
+    // Menu keyboard support: Escape closes, Tab stays inside, focus moves to Close on open.
+    useEffect(() => {
+        if (!menuOpen) return
+        const menuEl = mobileMenuRef.current
+
+        const onKey = (e) => {
+            if (e.key === "Escape") {
+                setMenuOpen(false)
+                return
+            }
+            if (e.key !== "Tab" || !menuEl) return
+            const items = Array.from(menuEl.querySelectorAll("a[href], button:not([disabled])")).filter(
+                (el) => el.getClientRects().length > 0
+            )
+            if (!items.length) return
+            const first = items[0]
+            const last = items[items.length - 1]
+            const current = document.activeElement
+            const inside = menuEl.contains(current)
+            if (e.shiftKey && (current === first || !inside)) {
+                e.preventDefault()
+                last.focus()
+            } else if (!e.shiftKey && (current === last || !inside)) {
+                e.preventDefault()
+                first.focus()
+            }
+        }
+
+        document.addEventListener("keydown", onKey)
+        const raf = requestAnimationFrame(() => closeBtnRef.current?.focus({ preventScroll: true }))
+        return () => {
+            document.removeEventListener("keydown", onKey)
+            cancelAnimationFrame(raf)
+        }
+    }, [menuOpen])
+
+    // Scroll behaviour: material + hairline after scrolling, hide on scroll down, show on scroll up,
+    // and track which section is under the reading line so the nav can show where you are.
+    useEffect(() => {
+        let lastY = window.scrollY
+        let ticking = false
+
+        const compute = () => {
+            ticking = false
+            const y = window.scrollY
+            const dy = y - lastY
+
+            setScrolled(y > 8)
+
+            if (menuOpen || y < 120 || landingRef.current || performance.now() < lockRef.current) {
+                setHidden(false)
+            } else if (dy > 6) {
+                setHidden(true)
+            } else if (dy < -6) {
+                setHidden(false)
+            }
+            if (Math.abs(dy) > 6) lastY = y
+
+            let next = null
+            if (location.pathname === WORK_ROUTE) {
+                next = "#work"
+            } else if (location.pathname === "/") {
+                const line = window.innerHeight * 0.4
+                for (const t of ["#services", "#about"]) {
+                    const el = document.querySelector(t)
+                    if (el && el.getBoundingClientRect().top <= line) next = t
+                }
+            }
+            setActiveTarget(next)
+        }
+
+        const onScroll = () => {
+            if (ticking) return
+            ticking = true
+            requestAnimationFrame(compute)
+        }
+
+        compute()
+        window.addEventListener("scroll", onScroll, { passive: true })
+        window.addEventListener("resize", onScroll)
+        return () => {
+            window.removeEventListener("scroll", onScroll)
+            window.removeEventListener("resize", onScroll)
+        }
+    }, [menuOpen, location.pathname])
 
     useEffect(() => {
         const mq = window.matchMedia("(min-width: 1024px)")
@@ -483,6 +585,8 @@ export default function Header({ dark = false, scrollToTarget }) {
 
     const handleNavClick = (e, targetId) => {
         e.preventDefault()
+        lockRef.current = performance.now() + 2500
+        setHidden(false)
         const wasOpen = menuOpen
         setMenuOpen(false)
 
@@ -528,15 +632,21 @@ export default function Header({ dark = false, scrollToTarget }) {
         }
     }
 
-    const textColorClass = dark ? "text-black" : "text-white"
+    const textColorClass = "text-white"
 
-    const logoSize = `h-[28px] lg:h-[34px] w-auto block ${dark ? "brightness-0" : ""}`
+    const logoSize = `h-[28px] lg:h-[34px] w-auto block`
 
     return (
         <>
             <header
                 ref={headerRef}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] select-none ${dark ? "bg-white" : "bg-[#050505]"} ${BDO_FONT}`}
+                onFocus={() => setHidden(false)}
+                style={{
+                    transitionProperty: "height, transform",
+                    transitionDuration: "300ms",
+                    transitionTimingFunction: "cubic-bezier(0.32, 0.72, 0, 1)",
+                }}
+                className={`fixed top-0 left-0 w-full z-50 mix-blend-difference text-white pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] select-none motion-reduce:!transition-none ${scrolled ? "h-[56px]" : "h-[80px]"} ${hidden ? "-translate-y-full" : "translate-y-0"} ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">
@@ -546,21 +656,26 @@ export default function Header({ dark = false, scrollToTarget }) {
                     </div>
 
                     <nav
-                        className={`hidden lg:flex col-start-7 col-span-6 items-center justify-between pointer-events-none ${textColorClass}`}
+                        aria-label="Primary"
+                        className={`hidden lg:flex col-start-7 col-span-6 items-center justify-end gap-x-[40px] pointer-events-none ${textColorClass}`}
                     >
-                        {NAV.map(({ desktop, target, label }) => (
-                            <a
-                                key={label}
-                                href={hrefFor(target)}
-                                onClick={(e) => handleNavClick(e, target)}
-                                className="block w-fit cursor-pointer pointer-events-auto"
-                            >
-                                <RollText className={NAV_TEXT} text={desktop} />
-                            </a>
-                        ))}
+                        {NAV.map(({ desktop, target, label }) => {
+                            const isActive = activeTarget === target
+                            return (
+                                <a
+                                    key={label}
+                                    href={hrefFor(target)}
+                                    onClick={(e) => handleNavClick(e, target)}
+                                    aria-current={isActive ? (target === "#work" ? "page" : "location") : undefined}
+                                    className={`block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current [@media(hover:hover)]:hover:opacity-100 ${isActive ? "opacity-100" : "opacity-60"}`}
+                                >
+                                    <RollText className={NAV_TEXT} text={desktop} />
+                                </a>
+                            )
+                        })}
                         <a
                             href={GET_IN_TOUCH.href}
-                            className="block w-fit cursor-pointer pointer-events-auto"
+                            className="block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
                         >
                             <RollText className={NAV_TEXT} text={GET_IN_TOUCH.label} />
                         </a>
@@ -573,7 +688,7 @@ export default function Header({ dark = false, scrollToTarget }) {
                             onClick={() => setMenuOpen(true)}
                             aria-expanded={menuOpen}
                             aria-controls="mobile-menu"
-                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full`}
+                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} relative rounded-full before:absolute before:-inset-x-[8px] before:-inset-y-[10px] before:content-[''] transition-[transform,opacity] duration-150 motion-reduce:transition-none active:scale-[0.96] active:opacity-60`}
                         >
                             <Roll hover={false} className={MENU_BTN_TEXT}>Menu</Roll>
                         </button>
@@ -592,10 +707,13 @@ export default function Header({ dark = false, scrollToTarget }) {
             <div
                 id="mobile-menu"
                 ref={mobileMenuRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Menu"
                 style={{ display: "none" }}
                 className={`lg:hidden fixed z-[100] bg-black text-white inset-0 overflow-hidden md:inset-auto md:top-[10px] md:right-[10px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:rounded-[16px] ${BDO_FONT}`}
             >
-                <div className="absolute top-0 right-0 flex flex-col w-[100vw] h-[100dvh] px-[20px] pb-[40px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:p-[20px]">
+                <div className="absolute top-0 right-0 flex flex-col w-[100vw] h-[100dvh] pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] pb-[max(40px,env(safe-area-inset-bottom))] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:p-[20px]">
                     <div className="flex items-center w-full h-[80px] flex-none md:hidden">
                         <a href="/" onClick={handleLogoClick} className="block cursor-pointer" aria-label="Home">
                             <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className="h-[28px] w-auto block" />
@@ -620,7 +738,7 @@ export default function Header({ dark = false, scrollToTarget }) {
                         </span>
                     </button>
 
-                    <nav className="flex flex-col mt-auto mb-[24px] md:mt-0 md:mb-0 md:absolute md:left-0 md:right-0 md:top-[22%] md:px-[40px]">
+                    <nav aria-label="Menu" className="flex flex-col mt-auto mb-[24px] md:mt-0 md:mb-0 md:absolute md:left-0 md:right-0 md:top-[22%] md:px-[40px]">
                         {NAV.map(({ label, target }, idx) => (
                             <a
                                 key={label}
