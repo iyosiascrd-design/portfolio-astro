@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react"
  *
  * Why a canvas and not CSS gradients + masked caps:
  * the previous version laid translucent white and black caps over a linear
- * gradient. Alpha-blending orange with white (or grey grain) produces pastel,
+ * gradient. Alpha-blending orange with white produces pastel,
  * desaturated mid-tones. Here the dome is baked into the gradient itself, so
  * every pixel is a true sampled colour. Nothing is ever blended toward white.
  *
@@ -15,11 +15,11 @@ import { useEffect, useRef } from "react"
  * Each edge of the band bends while it enters the viewport and flattens as it
  * settles, driven by scroll with critically-damped smoothing.
  *
- * Cost model: a 128×512 canvas (≈65k pixels) is repainted only while the bend
+ * Cost model: a 64×512 canvas (≈33k pixels) is repainted only while the bend
  * is moving. At rest, the component does no work at all.
  */
 
-const COLS = 128
+const COLS = 64
 const ROWS = 512
 const LUT_SIZE = 1024
 
@@ -63,9 +63,6 @@ const STOPS = [
   [1.0, "#ffffff"],
 ]
 
-// Fixed fine noise (±3 levels), baked into the canvas to hide 8-bit banding.
-const NOISE = Int8Array.from({ length: COLS * ROWS }, () => Math.round((Math.random() - 0.5) * 6))
-
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const smoothstep = (t) => t * t * (3 - 2 * t)
 
@@ -82,17 +79,41 @@ function readCssColor(name) {
   return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0]
 }
 
+// Sub-level dither (under ±1 of 255): breaks up banding without reading as grain.
+const DITHER = Float32Array.from({ length: COLS * ROWS }, () => Math.random() - Math.random())
+
+/**
+ * Monotone cubic (Fritsch–Butland) through the stops. Linear segments change
+ * slope abruptly at every stop, which the eye reads as stripes.
+ */
 function buildLut(top) {
-  const stops = STOPS.map(([pos, hex], i) => [pos, i === 0 ? top : parseHex(hex)])
-  const lut = new Uint8ClampedArray(LUT_SIZE * 3)
-  let s = 0
-  for (let i = 0; i < LUT_SIZE; i++) {
-    const p = i / (LUT_SIZE - 1)
-    while (s < stops.length - 2 && p > stops[s + 1][0]) s++
-    const [p0, c0] = stops[s]
-    const [p1, c1] = stops[s + 1]
-    const t = clamp01((p - p0) / (p1 - p0))
-    for (let k = 0; k < 3; k++) lut[i * 3 + k] = c0[k] + (c1[k] - c0[k]) * t
+  const pos = STOPS.map(([p]) => p)
+  const colors = STOPS.map(([, hex], i) => (i === 0 ? top : parseHex(hex)))
+  const lut = new Float32Array(LUT_SIZE * 3)
+
+  for (let k = 0; k < 3; k++) {
+    const y = colors.map((c) => c[k])
+    const d = pos.slice(1).map((p, i) => (y[i + 1] - y[i]) / (p - pos[i]))
+    const m = y.map((_, i) => {
+      const a = d[i - 1]
+      const b = d[i]
+      return a * b > 0 ? (2 * a * b) / (a + b) : 0
+    })
+
+    let s = 0
+    for (let i = 0; i < LUT_SIZE; i++) {
+      const p = i / (LUT_SIZE - 1)
+      while (s < pos.length - 2 && p > pos[s + 1]) s++
+      const h = pos[s + 1] - pos[s]
+      const t = clamp01((p - pos[s]) / h)
+      const t2 = t * t
+      const t3 = t2 * t
+      lut[i * 3 + k] =
+        (2 * t3 - 3 * t2 + 1) * y[s] +
+        (t3 - 2 * t2 + t) * h * m[s] +
+        (3 * t2 - 2 * t3) * y[s + 1] +
+        (t3 - t2) * h * m[s + 1]
+    }
   }
   return lut
 }
@@ -115,8 +136,7 @@ function paint(ctx, image, lut, top, bottom, bendMax) {
       const u = (2 * x) / (COLS - 1) - 1
       const p = clamp01((v - depth * (1 - u * u)) / span)
       const k = ((p * (LUT_SIZE - 1)) | 0) * 3
-      // No noise on the pure ends, so both seams stay clean.
-      const n = p > 0.03 && p < 0.97 ? NOISE[y * COLS + x] : 0
+      const n = p > 0.03 && p < 0.97 ? DITHER[y * COLS + x] : 0
       px[i++] = lut[k] + n
       px[i++] = lut[k + 1] + n
       px[i++] = lut[k + 2] + n
@@ -136,6 +156,7 @@ const FALLBACK = `linear-gradient(to bottom, ${STOPS.map(
 
 const bandStyle = {
   position: "relative",
+  marginTop: -1,
   marginBottom: -1,
   background: FALLBACK,
   overflow: "hidden",
