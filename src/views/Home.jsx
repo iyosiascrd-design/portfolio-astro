@@ -87,11 +87,11 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H2 about-text max-md:!text-[min(34px,8.4vw)] !font-semibold rwd-pretty w-full max-w-[900px] !uppercase"
+  "H2 about-text max-md:!text-[min(34px,8.4vw)] !font-semibold rwd-pretty max-md:[text-wrap:wrap] w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
-    text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee,\u00a0technology, consumer products, and social impact.",
+    text: "Industries change; the standard doesn't. Over eight years, I have shaped brands across real estate, coffee, technology, consumer products, and social impact.",
     className: `${ABOUT_TEXT_CLASS} mb-[32px] md:mb-[48px] lg:mb-[64px]`,
   },
   {
