@@ -1,697 +1,698 @@
-\// src/components/Header.jsx
+// src/layouts/SiteLayout.jsx
 
-import React, { useState, useRef, useEffect, useLayoutEffect } from "react"
-import { useNavigate, useLocation } from "react-router-dom"
-import gsap from "gsap"
-import MaskRevealText from "./MaskRevealText"
-import { usePageTransition, announcePageLanded } from "./PageTransitionOverlay"
+import React, { Suspense, useRef, useEffect, useLayoutEffect, useState, useCallback } from "react"
+import { Outlet, useLocation, useNavigate } from "react-router-dom"
+import { motion, useMotionValue, useTransform, useSpring, useReducedMotion, cubicBezier } from "framer-motion"
+import { ArrowUp } from "lucide-react"
 
-const LOGO_WHITE = "/iyosias-logo-white.svg"
+import Header, { PENDING_SCROLL_KEY } from "../components/Header"
+import Logo from "../components/Logo"
+import RollingLink from "../components/RollingLink"
+import FitText from "../components/FitText"
+import { PageTransitionProvider, TransitionMain, usePageTransition } from "../components/PageTransitionOverlay"
+import Preloader from "../components/Preloader"
 
-const NAV = [
-    { label: "Work", desktop: "Work", target: "#work" },
-    { label: "Services", desktop: "Service", target: "#services" },
-    { label: "About Me", desktop: "About Me", target: "#about" },
-]
+import { useViewport, ViewportContext } from "../lib/viewport"
+import { RESPONSIVE_CSS } from "../lib/responsiveCss"
 
-const WORK_ROUTE = "/work"
-const hrefFor = (target) => (target === "#work" ? WORK_ROUTE : target)
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
-export const PENDING_SCROLL_KEY = "pendingScroll"
-
-const SCROLL_OFFSET = 0
-
-const GET_IN_TOUCH = { label: "Get In Touch", href: "mailto:info@iyosiasdesign.com" }
-
-const SOCIALS_LEFT = [
-    { label: "LinkedIn", href: "https://www.linkedin.com/in/iyosias-tekezeshoa-3524031ba/" },
-    { label: "Twitter(X)", href: "https://x.com/IyosiasTeke" },
-    { label: "Instagram", href: "https://www.instagram.com/iyosias.t/" },
-]
-
-const BDO_FONT = "![font-family:'BDO_Grotesk','BDO_Grotesk_Variable','BDO Grotesk',system-ui,sans-serif]"
-
-const NAV_TEXT = `Nav ${BDO_FONT} !text-[16px] !leading-none uppercase`
-
-const MENU_BTN_TEXT = `${BDO_FONT} !font-semibold !text-[16px] !leading-none uppercase`
-
-const MENU_BTN = "inline-flex shrink-0 items-center whitespace-nowrap cursor-pointer"
-const MENU_BOX = "w-[77px] h-[26px] justify-center"
-
-const ROLL = { duration: 0.6, ease: "power3.inOut", padY: 0.12, offset: 128 }
-
-function Roll({ children, text, className = "", hover = true }) {
-    const wrapRef = useRef(null)
-    const topRef = useRef(null)
-    const bottomRef = useRef(null)
-
-    useEffect(() => {
-        if (!hover) return
-
-        const wrap = wrapRef.current
-        const top = topRef.current
-        const bottom = bottomRef.current
-        if (!wrap || !top || !bottom) return
-
-        const host = wrap.closest("a,button") || wrap
-        gsap.set(top, { yPercent: 0 })
-        gsap.set(bottom, { yPercent: ROLL.offset })
-
-        const to = (hovered) => {
-            const opts = { duration: ROLL.duration, ease: ROLL.ease, overwrite: "auto" }
-            gsap.to(top, { yPercent: hovered ? -ROLL.offset : 0, ...opts })
-            gsap.to(bottom, { yPercent: hovered ? 0 : ROLL.offset, ...opts })
-        }
-
-        const onEnter = (e) => {
-            if (e.pointerType === "touch") return
-            to(true)
-        }
-        const onLeave = () => to(false)
-        const onFocus = () => {
-            if (host.matches(":focus-visible")) to(true)
-        }
-
-        host.addEventListener("pointerenter", onEnter)
-        host.addEventListener("pointerleave", onLeave)
-        host.addEventListener("focus", onFocus)
-        host.addEventListener("blur", onLeave)
-        return () => {
-            host.removeEventListener("pointerenter", onEnter)
-            host.removeEventListener("pointerleave", onLeave)
-            host.removeEventListener("focus", onFocus)
-            host.removeEventListener("blur", onLeave)
-            gsap.killTweensOf([top, bottom])
-        }
-    }, [hover])
-
-    if (!hover) {
-        return <span className={`inline-block whitespace-nowrap ${className}`}>{children}</span>
-    }
-
-    return (
-        <span
-            ref={wrapRef}
-            className={`relative inline-block overflow-hidden whitespace-nowrap ${className}`}
-            style={{
-                paddingTop: `${ROLL.padY}em`,
-                paddingBottom: `${ROLL.padY}em`,
-                marginTop: `-${ROLL.padY}em`,
-                marginBottom: `-${ROLL.padY}em`,
-            }}
-        >
-            <span ref={topRef} className="block will-change-transform">
-                {children}
-            </span>
-            <span
-                ref={bottomRef}
-                aria-hidden="true"
-                className="absolute left-0 right-0 block will-change-transform"
-                style={{ top: `${ROLL.padY}em` }}
-            >
-                {text ?? children}
-            </span>
-        </span>
-    )
+function nativeScrollTo(target, options = {}) {
+  if (typeof window === "undefined") return
+  const behavior = options.immediate || prefersReducedMotion() ? "auto" : "smooth"
+  if (typeof target === "number") {
+    window.scrollTo({ top: target, behavior })
+    return
+  }
+  const el = typeof target === "string" ? document.querySelector(target) : target
+  el?.scrollIntoView({ behavior })
 }
 
-function RollText({ text, className = "" }) {
-    const wrapRef = useRef(null)
-    const [active, setActive] = useState(false)
-
-    useEffect(() => {
-        const host = wrapRef.current?.closest("a,button")
-        if (!host) return
-        const onEnter = (e) => {
-            if (e.pointerType === "mouse") setActive(true)
-        }
-        const onLeave = () => setActive(false)
-        const onFocus = () => {
-            if (host.matches(":focus-visible")) setActive(true)
-        }
-        host.addEventListener("pointerenter", onEnter)
-        host.addEventListener("pointerleave", onLeave)
-        host.addEventListener("focus", onFocus)
-        host.addEventListener("blur", onLeave)
-        return () => {
-            host.removeEventListener("pointerenter", onEnter)
-            host.removeEventListener("pointerleave", onLeave)
-            host.removeEventListener("focus", onFocus)
-            host.removeEventListener("blur", onLeave)
-        }
-    }, [])
-
-    return (
-        <span
-            ref={wrapRef}
-            aria-label={text}
-            className={`relative inline-flex overflow-hidden align-top whitespace-pre ${className}`}
-        >
-            {Array.from(text).map((ch, i) => {
-                const glyph = ch === " " ? "\u00A0" : ch
-                return (
-                    <span
-                        key={i}
-                        aria-hidden="true"
-                        className="relative inline-block"
-                        style={{
-                            transform: active ? "translateY(-100%)" : "translateY(0)",
-                            transition: "transform 550ms cubic-bezier(0.25, 0.8, 0.25, 1)",
-                            transitionDelay: `${i * 18}ms`,
-                        }}
-                    >
-                        <span className="block">{glyph}</span>
-                        <span className="absolute left-0 top-full block">{glyph}</span>
-                    </span>
-                )
-            })}
-        </span>
-    )
+const NATIVE_SCROLL = {
+  scrollTo: nativeScrollTo,
+  stop() { document.documentElement.style.overflow = "hidden" },
+  start() { document.documentElement.style.overflow = "" },
+  resize() {},
+  raf() {},
+  on() { return () => {} },
+  off() {},
+  destroy() {},
+  get scroll() { return typeof window === "undefined" ? 0 : window.scrollY },
 }
 
-function FitWidth({ children, className = "" }) {
-    const boxRef = useRef(null)
-    const textRef = useRef(null)
-
-    useLayoutEffect(() => {
-        const box = boxRef.current
-        const text = textRef.current
-        if (!box || !text) return
-
-        const fit = () => {
-            const boxW = box.clientWidth
-            if (!boxW) return
-            text.style.fontSize = "100px"
-            const textW = text.getBoundingClientRect().width
-            if (!textW) return
-            text.style.fontSize = `${(100 * boxW * 0.997) / textW}px`
-        }
-
-        fit()
-        const ro = new ResizeObserver(fit)
-        ro.observe(box)
-        document.fonts?.ready?.then(fit)
-        return () => ro.disconnect()
-    }, [])
-
-    return (
-        <div ref={boxRef} className={`w-full ${className}`}>
-            <div ref={textRef} className="w-fit whitespace-nowrap">
-                {children}
-            </div>
+class LayoutErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false, error: null, errorInfo: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error }
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("Layout Crash Caught:", error, errorInfo)
+    this.setState({ errorInfo })
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: "40px", backgroundColor: "white", color: "red", fontFamily: "monospace", zIndex: 9999, position: "relative", minHeight: "100vh" }}>
+          <h2 style={{ fontSize: "24px", fontWeight: "bold", marginBottom: "16px" }}>SiteLayout Crashed!</h2>
+          <p style={{ fontWeight: "bold" }}>{this.state.error?.toString()}</p>
+          <pre style={{ marginTop: "20px", whiteSpace: "pre-wrap", background: "#ffe6e6", padding: "16px" }}>
+            {this.state.errorInfo?.componentStack}
+          </pre>
         </div>
-    )
+      )
+    }
+    return this.props.children
+  }
 }
 
-export default function Header({ scrollToTarget }) {
-    const navigate = useNavigate()
-    const location = useLocation()
-    const pageTransition = usePageTransition()
+const LIQUID_GRADIENT_CONFIG = {
+  scale: 0.6, speed: 0.006, contrast: 1.9, mouseInfluence: 0.8, textureScale: 0.5,
+  blackHeight: 0.30, blackSoftness: 0.18, blackWave: 0.07, blackWaveFreq: 1.2,
+  blackSpeed: 0.08, blackBreathe: 0.03,
+}
 
-    const [menuOpen, setMenuOpen] = useState(false)
-    const [revealActive, setRevealActive] = useState(false)
+const RECT_FLUTED_CONFIG = {
+  fluteCount: 30.0, refractionOffset: 0.02, bevelWidth: 0.1, bevelShadow: 0.02,
+  specularBevel: 0.002, chromaticDispersion: 0.004, roughness: 0.005, verticalSmear: 4,
+}
 
-    const headerRef = useRef(null)
-    const rowRef = useRef(null)
-    const mobileMenuRef = useRef(null)
-    const menuBtnRef = useRef(null)
-    const closeBtnRef = useRef(null)
-    const closeLblMenuRef = useRef(null)
-    const closeLblCloseRef = useRef(null)
-    const closePillRef = useRef(null)
-    const landingRef = useRef(false)
+const FOOTER_THEMES = {
+  default: {
+    palette: [[0.02, 0.02, 0.02], [0.14, 0.14, 0.14], [0.45, 0.45, 0.45], [0.75, 0.75, 0.75]],
+    scrimRgb: "0,0,0",
+    bg: "#050505",
+  },
+}
 
-    useEffect(() => {
-        const menuEl = mobileMenuRef.current
-        const closeEl = closeBtnRef.current
-        const lblMenu = closeLblMenuRef.current
-        const lblClose = closeLblCloseRef.current
-        const pill = closePillRef.current
-        const menuBtn = menuBtnRef.current
-        if (!menuEl || !menuBtn) return
+const FULLSCREEN_VS = `#version 300 es\nin vec2 aPosition;\nout vec2 vUv;\nvoid main() {\n    vUv = (aPosition + 1.0) * 0.5;\n    gl_Position = vec4(aPosition, 0.0, 1.0);\n}`
 
-        const isTablet = window.matchMedia("(min-width: 768px)").matches
-        const clear = "top,right,left,bottom,width,height,backgroundColor,borderRadius,clipPath,opacity,willChange"
-        const CLEAR = "rgba(0,0,0,0)"
-        const MENU_RADIUS = 16
-        const PHONE_END_RADIUS = 0
-        const endRadius = isTablet ? MENU_RADIUS : PHONE_END_RADIUS
+const LIQUID_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform float uTime; uniform vec2 uResolution; uniform vec2 uMouse; uniform float uScale; uniform float uSpeed; uniform float uContrast; uniform float uMouseInfluence; uniform float uBlackHeight; uniform float uBlackSoftness; uniform float uBlackWave; uniform float uBlackWaveFreq; uniform float uBlackSpeed; uniform float uBlackBreathe; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1.0 + 2.0 * fract(sin(p) * 43758.5453123); }
+float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f); return mix( mix(dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)), dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x), mix(dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)), dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x), u.y ); }
+float fbm(vec2 p) { float v = 0.0; float a = 0.5; mat2 rot = mat2(0.8, -0.6, 0.6, 0.8); for (int i = 0; i < 4; i++) { v += a * noise(p); p = rot * p * 2.0; a *= 0.5; } return v; }
+void main() { float aspect = uResolution.x / uResolution.y; vec2 p = vUv; p.x *= aspect; vec2 pBase = p; p *= uScale; float t = uTime * uSpeed * 10.0; vec2 m = (uMouse - 0.5) * vec2(aspect, 1.0) * uMouseInfluence; vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - vec2(t * 0.8, 0.0))); vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.6), fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.5)); float f = fbm(p + 3.0 * r + m); float v = clamp(f * 1.4 + 0.5, 0.0, 1.0); v = clamp((v - 0.5) * uContrast + 0.5, 0.0, 1.0); v = smoothstep(0.0, 1.0, v); float bt = uTime * uBlackSpeed; float bw1 = fbm(vec2(pBase.x * uBlackWaveFreq + bt, bt * 0.5)); float bw2 = fbm(vec2(pBase.x * uBlackWaveFreq * 2.1 - bt * 1.3, 5.3 + bt * 0.3)); float edge = uBlackHeight + bw1 * uBlackWave + bw2 * uBlackWave * 0.4 + uBlackBreathe * sin(uTime * 0.25); float mask = smoothstep(edge - uBlackSoftness, edge + uBlackSoftness, vUv.y); v *= mask; vec3 col = mix(uC0, uC1, smoothstep(0.00, 0.35, v)); col = mix(col, uC2, smoothstep(0.30, 0.70, v)); col = mix(col, uC3, smoothstep(0.65, 1.00, v)); fragColor = vec4(col, 1.0); }`
 
-        const full = isTablet
-            ? {
-                  top: 10,
-                  right: 10,
-                  width: Math.max(window.innerWidth * 0.6, 520),
-                  height: Math.min(640, window.innerHeight - 20),
-              }
-            : {
-                  top: 0,
-                  right: 0,
-                  width: window.innerWidth,
-                  height: window.innerHeight,
-              }
+const RECT_FLUTED_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTexture; uniform vec2 uMouse; uniform float uTime; uniform vec2 uResolution; uniform float uFluteCount; uniform float uRefractionOffset; uniform float uBevelWidth; uniform float uBevelShadow; uniform float uSpecularBevel; uniform float uChromaticDispersion; uniform float uRoughness; uniform float uVerticalSmear;
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main() { vec2 uv = vUv; float flutes = uFluteCount; float slatIndex = floor(vUv.x * flutes); float localX = fract(vUv.x * flutes); vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0); vec2 distVec = (vUv - uMouse) * aspect; float dist = length(distVec); float mouseWave = smoothstep(0.45, 0.0, dist); float stepSign = mod(slatIndex, 2.0) == 0.0 ? 1.0 : -1.0; float slatDisplacement = stepSign * (uRefractionOffset + mouseWave * 0.02); float b = uBevelWidth; float bevelLeft = smoothstep(0.0, b, localX); float bevelRight = smoothstep(1.0, 1.0 - b, localX); float bevelMask = bevelLeft * bevelRight; float edgeFacet = 0.0; if (localX < b) { edgeFacet = (localX / b - 1.0); } else if (localX > (1.0 - b)) { edgeFacet = (localX - (1.0 - b)) / b; } float totalDisplacement = slatDisplacement + edgeFacet * uRefractionOffset * 2.2; vec2 baseUv = vec2(uv.x + totalDisplacement, uv.y); float edgeIntensity = abs(edgeFacet); float ca = uChromaticDispersion * (edgeIntensity * 2.0 + mouseWave * 0.35); float totalBlur = uRoughness * (1.0 + edgeIntensity * 1.5 + mouseWave * 0.4); const int SAMPLES = 12; vec3 accumColor = vec3(0.0); float totalWeight = 0.0; float seed = hash21(gl_FragCoord.xy); float goldenAngle = 2.39996323; for (int k = 0; k < SAMPLES; k++) { float r = sqrt(float(k) + 0.5) / sqrt(float(SAMPLES)); float theta = float(k) * goldenAngle + seed * 6.2831853; vec2 offset = vec2(cos(theta), sin(theta) * uVerticalSmear) * (r * totalBlur); vec2 sampleUv = baseUv + offset; float rCol = texture(uTexture, sampleUv - vec2(ca, 0.0)).r; float gCol = texture(uTexture, sampleUv).g; float bCol = texture(uTexture, sampleUv + vec2(ca, 0.0)).b; float weight = exp(-2.0 * r * r); accumColor += vec3(rCol, gCol, bCol) * weight; totalWeight += weight; } vec3 color = accumColor / totalWeight; float edgeGroove = 1.0 - (1.0 - bevelMask) * uBevelShadow; float lightDelta = (vUv.x - uMouse.x) * 1.5; float gleamIntensity = pow(edgeIntensity, 6.0) * max(0.0, 1.0 - abs(edgeFacet - lightDelta)) * uSpecularBevel * (0.4 + mouseWave * 0.6); vec3 gleam = vec3(1.0) * gleamIntensity; float ambient = sin(vUv.y * 2.5 - uTime * 0.6 + slatIndex * 0.5) * 0.5 + 0.5; vec3 ambientWash = vec3(1.0) * pow(ambient, 8.0) * 0.08 * bevelMask; vec3 finalColor = (color * edgeGroove) + gleam + ambientWash; finalColor += (hash21(gl_FragCoord.xy + uTime) - 0.5) * (1.5 / 255.0); fragColor = vec4(finalColor, 1.0); }`
 
-        const wordBox = () => {
-            const r = menuBtn.getBoundingClientRect()
-            return {
-                top: r.top,
-                right: window.innerWidth - r.right,
-                width: r.width,
-                height: r.height,
-            }
-        }
+function FooterBlackGradient({ rgb = "0,0,0", disableMotion = false, active = true }) {
+  const reduce = useReducedMotion()
+  const animateMotion = active && !disableMotion && !reduce
+  const c = { baseOpacity: 0.92, blobOpacity: 0.55, breatheDuration: 9, driftDuration: 14 }
+  return (
+    <div aria-hidden="true" className="absolute inset-0 z-[1] overflow-hidden pointer-events-none">
+      <motion.div
+        className="absolute inset-0"
+        style={{
+          transformOrigin: "50% 100%",
+          background: `linear-gradient(to top, rgba(${rgb},${c.baseOpacity}) 0%, rgba(${rgb},${c.baseOpacity * 0.75}) 30%, rgba(${rgb},${c.baseOpacity * 0.35}) 60%, rgba(${rgb},0) 100%)`,
+        }}
+        animate={animateMotion ? { scaleY: [1, 1.18, 1], opacity: [0.9, 1, 0.9] } : { scaleY: 1, opacity: 0.95 }}
+        transition={{ duration: c.breatheDuration, ease: "easeInOut", repeat: Infinity }}
+      />
+      <motion.div
+        className="absolute top-0 bottom-0 -left-[10%] w-[120%]"
+        style={{
+          background: `radial-gradient(ellipse 45% 55% at 25% 85%, rgba(${rgb},${c.blobOpacity}) 0%, rgba(${rgb},0) 70%), radial-gradient(ellipse 40% 50% at 75% 70%, rgba(${rgb},${c.blobOpacity}) 0%, rgba(${rgb},0) 70%)`,
+        }}
+        animate={animateMotion ? { x: ["-5%", "5%", "-5%"] } : { x: "0%" }}
+        transition={{ duration: c.driftDuration, ease: "easeInOut", repeat: Infinity }}
+      />
+    </div>
+  )
+}
 
-        const clipFull = (radius) => `inset(0px 0px 0px 0px round ${radius}px)`
-        const clipFor = (box, radius) => {
-            const t = box.top - full.top
-            const r = box.right - full.right
-            const b = full.height - t - box.height
-            const l = full.width - r - box.width
-            return `inset(${t}px ${r}px ${b}px ${l}px round ${radius}px)`
-        }
-        const closeOffset = (cs, box) => ({
-            x: parseFloat(cs.right) - (box.right - full.right),
-            y: box.top - full.top - parseFloat(cs.top),
-        })
-        const cardBox = { top: full.top, right: full.right, width: full.width, height: full.height }
+function RectangularFlutedGlassFooter({ className = "", palette }) {
+  const paletteRef = useRef(palette)
+  paletteRef.current = palette
+  const canvasRef = useRef(null)
+  const containerRef = useRef(null)
+  const animIdRef = useRef(null)
+  // Bumped when Safari restores a WebGL context it discarded, to rebuild GPU resources.
+  const [ctxKey, setCtxKey] = useState(0)
 
-        gsap.killTweensOf(menuEl)
-        if (closeEl) gsap.killTweensOf([closeEl, lblMenu, lblClose, pill])
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const container = containerRef.current
+    if (!canvas || !container) return
 
-        if (menuOpen) {
-            document.body.style.overflow = "hidden"
+    let gl
+    try {
+      gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" })
+    } catch (e) {
+      console.warn("WebGL init failed", e)
+      return
+    }
+    if (!gl) return
 
-            const opts = { duration: 0.85, ease: "expo.inOut" }
+    // Safari discards WebGL contexts under memory pressure or when the tab is
+    // backgrounded. Without these handlers the canvas goes blank for good.
+    const onContextLost = (e) => { e.preventDefault() }
+    const onContextRestored = () => setCtxKey((k) => k + 1)
+    canvas.addEventListener("webglcontextlost", onContextLost)
+    canvas.addEventListener("webglcontextrestored", onContextRestored)
 
-            const wb = wordBox()
-            gsap.set(menuEl, {
-                display: "block",
-                opacity: 1,
-                left: "auto",
-                bottom: "auto",
-                backgroundColor: CLEAR,
-                willChange: "clip-path",
-                ...cardBox,
-                clipPath: clipFor(wb, MENU_RADIUS),
-            })
-            gsap.set(menuBtn, { autoAlpha: 0 })
-
-            if (closeEl) {
-                const startColor = getComputedStyle(menuBtn).color
-                const cs = getComputedStyle(closeEl)
-                gsap.set(closeEl, { autoAlpha: 1, ...closeOffset(cs, wb), color: startColor })
-                gsap.set(pill, { scale: 0 })
-                gsap.set(lblMenu, { autoAlpha: 1 })
-                gsap.set(lblClose, { autoAlpha: 0 })
-                gsap.to(closeEl, { x: 0, y: 0, ...opts })
-                gsap.to(closeEl, { color: "#000000", duration: 0.35, delay: 0.1, ease: "power2.out" })
-                gsap.to(pill, { scale: 1, duration: 0.6, ease: "expo.inOut" })
-                gsap.to(lblMenu, { autoAlpha: 0, duration: 0.15, delay: 0.2, ease: "none" })
-                gsap.to(lblClose, { autoAlpha: 1, duration: 0.15, delay: 0.35, ease: "none" })
-            }
-
-            gsap.to(menuEl, {
-                clipPath: clipFull(endRadius),
-                backgroundColor: "#000000",
-                ...opts,
-                onComplete: () => {
-                    gsap.set(menuEl, { clipPath: "none", willChange: "auto" })
-                    if (!isTablet) gsap.set(menuEl, { clearProps: "top,right,left,bottom,width,height" })
-                },
-            })
-
-            setRevealActive(true)
-            return
-        }
-
-        document.body.style.overflow = ""
-
-        const finish = () => {
-            gsap.set(menuEl, { display: "none" })
-            gsap.set(menuEl, { clearProps: clear })
-            gsap.set(menuBtn, { clearProps: "opacity,visibility" })
-            if (closeEl) gsap.set([closeEl, lblMenu, lblClose, pill], { clearProps: "opacity,visibility,transform,color" })
-            setRevealActive(false)
-        }
-
-        if (getComputedStyle(menuEl).display === "none") {
-            finish()
-            return
-        }
-
-        const endColor = getComputedStyle(menuBtn).color
-        const opts = { duration: 0.75, ease: "expo.inOut" }
-
-        const wb = wordBox()
-        gsap.set(menuEl, {
-            left: "auto",
-            bottom: "auto",
-            willChange: "clip-path",
-            ...cardBox,
-            clipPath: clipFull(endRadius),
-        })
-        gsap.to(menuEl, { clipPath: clipFor(wb, MENU_RADIUS), backgroundColor: CLEAR, ...opts, onComplete: finish })
-        if (closeEl) {
-            const cs = getComputedStyle(closeEl)
-            gsap.to(closeEl, { ...closeOffset(cs, wb), ...opts })
-            gsap.to(closeEl, { color: endColor, duration: 0.3, delay: 0.2, ease: "power2.in" })
-            gsap.to(pill, { scale: 0, duration: 0.5, delay: 0.05, ease: "expo.inOut" })
-            gsap.to(lblClose, { autoAlpha: 0, duration: 0.15, delay: 0.05, ease: "none" })
-            gsap.to(lblMenu, { autoAlpha: 1, duration: 0.15, delay: 0.2, ease: "none" })
-        }
-    }, [menuOpen])
-
-    useEffect(() => {
-        setMenuOpen(false)
-    }, [location.pathname])
-
-    useEffect(() => {
-        const mq = window.matchMedia("(min-width: 1024px)")
-        const onChange = (e) => {
-            if (e.matches) setMenuOpen(false)
-        }
-        mq.addEventListener("change", onChange)
-        return () => mq.removeEventListener("change", onChange)
-    }, [])
-
-    useEffect(() => {
-        return () => {
-            document.body.style.overflow = ""
-        }
-    }, [])
-
-    useLayoutEffect(() => {
-        if (location.pathname !== "/") return
-
-        let target = null
-        try {
-            target = sessionStorage.getItem(PENDING_SCROLL_KEY)
-        } catch {}
-        if (!target && location.hash) target = location.hash
-        if (!target) return
-        try {
-            sessionStorage.removeItem(PENDING_SCROLL_KEY)
-        } catch {}
-
-        let cancelled = false
-        let raf = 0
-        let quietTimer = 0
-        let hardStop = 0
-        let ro = null
-
-        const pageShift = () => {
-            const main = document.querySelector("[data-page-transition]")
-            if (!main) return 0
-            const t = getComputedStyle(main).transform
-            return t && t !== "none" ? new DOMMatrixReadOnly(t).m42 : 0
-        }
-        const targetY = (el) => el.getBoundingClientRect().top - pageShift() + window.scrollY + SCROLL_OFFSET
-
-        const jump = (el) => {
-            const y = Math.max(0, targetY(el))
-            window.scrollTo({ top: y, behavior: "instant" })
-        }
-        const offBy = (el) => Math.abs(targetY(el) - window.scrollY)
-
-        const userEvents = ["wheel", "touchstart", "keydown", "mousedown"]
-
-        const finish = () => {
-            if (cancelled) return
-            cancelled = true
-            cancelAnimationFrame(raf)
-            clearTimeout(quietTimer)
-            clearTimeout(hardStop)
-            ro?.disconnect()
-            userEvents.forEach((ev) => window.removeEventListener(ev, finish))
-            landingRef.current = false
-            announcePageLanded()
-        }
-
-        userEvents.forEach((ev) => window.addEventListener(ev, finish, { passive: true }))
-
-        landingRef.current = true
-
-        const watchLayout = (el) => {
-            let pending = false
-            ro = new ResizeObserver(() => {
-                if (cancelled || pending) return
-                pending = true
-                raf = requestAnimationFrame(() => {
-                    pending = false
-                    if (cancelled) return
-                    if (offBy(el) > 1) jump(el)
-                    clearTimeout(quietTimer)
-                    quietTimer = setTimeout(finish, 400)
-                })
-            })
-            ro.observe(document.documentElement)
-            quietTimer = setTimeout(finish, 400)
-            hardStop = setTimeout(finish, 2500)
-        }
-
-        const land = (el) => {
-            jump(el)
-            const fontsReady = document.fonts?.ready ?? Promise.resolve()
-            fontsReady.then(() => {
-                if (cancelled) return
-                raf = requestAnimationFrame(() => {
-                    if (cancelled) return
-                    if (offBy(el) > 1) jump(el)
-                    watchLayout(el)
-                })
-            })
-        }
-
-        const first = document.querySelector(target)
-        if (first) {
-            land(first)
-        } else {
-            let frames = 0
-            const poll = () => {
-                if (cancelled) return
-                const el = document.querySelector(target)
-                if (el) return land(el)
-                if (++frames > 240) return finish()
-                raf = requestAnimationFrame(poll)
-            }
-            raf = requestAnimationFrame(poll)
-        }
-
-        return finish
-    }, [location.pathname, location.hash])
-
-    const handleNavClick = (e, targetId) => {
-        e.preventDefault()
-        const wasOpen = menuOpen
-        setMenuOpen(false)
-
-        const go = (to) => {
-            if (pageTransition?.triggerTransition) pageTransition.triggerTransition(to)
-            else navigate(to)
-        }
-
-        const run = () => {
-            if (targetId === "#work") {
-                if (location.pathname !== WORK_ROUTE) go(WORK_ROUTE)
-                return
-            }
-            if (location.pathname !== "/") {
-                try {
-                    sessionStorage.setItem(PENDING_SCROLL_KEY, targetId)
-                } catch {}
-                go("/" + targetId)
-                return
-            }
-            window.dispatchEvent(new CustomEvent("header-anchor", { detail: targetId }))
-            if (scrollToTarget) {
-                scrollToTarget(targetId)
-            } else {
-                document.querySelector(targetId)?.scrollIntoView({ behavior: "smooth" })
-            }
-        }
-
-        if (wasOpen) setTimeout(run, 650)
-        else run()
+    const compile = (type, src) => {
+      const s = gl.createShader(type)
+      gl.shaderSource(s, src)
+      gl.compileShader(s)
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : (gl.deleteShader(s), null)
     }
 
-    const handleLogoClick = (e) => {
-        e.preventDefault()
-        setMenuOpen(false)
-        if (location.pathname === "/") {
-            if (scrollToTarget) scrollToTarget(0)
-            else window.scrollTo({ top: 0, behavior: "smooth" })
-        } else if (pageTransition?.triggerTransition) {
-            pageTransition.triggerTransition("/")
-        } else {
-            navigate("/")
-        }
+    const makeProgram = (fsSrc) => {
+      const vs = compile(gl.VERTEX_SHADER, FULLSCREEN_VS)
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc)
+      if (!vs || !fs) return null
+      const program = gl.createProgram()
+      gl.attachShader(program, vs)
+      gl.attachShader(program, fs)
+      gl.bindAttribLocation(program, 0, "aPosition")
+      gl.linkProgram(program)
+      return gl.getProgramParameter(program, gl.LINK_STATUS) ? { program, vs, fs } : (gl.deleteProgram(program), null)
     }
 
-    const textColorClass = "text-black"
+    const liquid = makeProgram(LIQUID_FS)
+    const glass = makeProgram(RECT_FLUTED_FS)
+    if (!liquid || !glass) return
 
-    const logoSize = "h-[28px] lg:h-[34px] w-auto block brightness-0"
+    const quad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1])
+    const vbo = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
 
+    const getLocs = (prog) => {
+      const res = {}
+      const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS)
+      for (let i = 0; i < count; i++) {
+        const info = gl.getActiveUniform(prog, i)
+        res[info.name] = gl.getUniformLocation(prog, info.name)
+      }
+      return res
+    }
+
+    const L = getLocs(liquid.program)
+    const G = getLocs(glass.program)
+    const gradTexture = gl.createTexture()
+    const fbo = gl.createFramebuffer()
+    let gradW = 2, gradH = 2, fluteCount = RECT_FLUTED_CONFIG.fluteCount
+
+    const allocGradientTarget = (w, h) => {
+      gradW = Math.max(2, Math.round(w))
+      gradH = Math.max(2, Math.round(h))
+      gl.bindTexture(gl.TEXTURE_2D, gradTexture)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gradW, gradH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gradTexture, 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    }
+
+    let ready = false
+    let footerActive = false
+
+    const resize = () => {
+      if (!container || !canvas) return
+      const w = container.clientWidth
+      const h = container.clientHeight
+      if (!w || !h) return
+      const maxDpr = w < 768 ? 1 : 2
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
+      const nextW = Math.round(w * dpr)
+      const nextH = Math.round(h * dpr)
+      // Assigning canvas.width clears the canvas, so only do it when the size
+      // really changed. Safari fires resize events as its toolbar collapses.
+      if (nextW === canvas.width && nextH === canvas.height) return
+      canvas.width = nextW
+      canvas.height = nextH
+      fluteCount = Math.max(10, Math.min(RECT_FLUTED_CONFIG.fluteCount, Math.round(w / 43)))
+      allocGradientTarget(canvas.width * LIQUID_GRADIENT_CONFIG.textureScale, canvas.height * LIQUID_GRADIENT_CONFIG.textureScale)
+      // Repaint in the same frame so the cleared canvas is never shown blank.
+      if (ready && footerActive) drawFrame(performance.now())
+    }
+    resize()
+    window.addEventListener("resize", resize)
+
+    const resizeObserver = new ResizeObserver(() => { resize() })
+    resizeObserver.observe(container)
+
+    const pointer = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5 }
+
+    const onPointerMove = (e) => {
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      pointer.targetX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+      pointer.targetY = Math.max(0, Math.min(1, 1.0 - (e.clientY - rect.top) / rect.height))
+    }
+    window.addEventListener("pointermove", onPointerMove)
+
+    let footerObserver = null
+    const spacer = document.getElementById("get-in-touch")
+    if (spacer && "IntersectionObserver" in window) {
+      footerObserver = new IntersectionObserver(([entry]) => { footerActive = entry.isIntersecting }, { rootMargin: "0px 0px 20% 0px" })
+      footerObserver.observe(spacer)
+    } else {
+      footerActive = true
+    }
+
+    const startTime = performance.now()
+    const drawFrame = (now) => {
+      const elapsed = (now - startTime) * 0.001
+      const c = LIQUID_GRADIENT_CONFIG
+      pointer.x += (pointer.targetX - pointer.x) * 0.09
+      pointer.y += (pointer.targetY - pointer.y) * 0.09
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+      gl.viewport(0, 0, gradW, gradH)
+      gl.useProgram(liquid.program)
+      gl.uniform1f(L.uTime, elapsed)
+      gl.uniform2f(L.uResolution, gradW, gradH)
+      gl.uniform2f(L.uMouse, pointer.x, pointer.y)
+      gl.uniform1f(L.uScale, c.scale)
+      gl.uniform1f(L.uSpeed, c.speed)
+      gl.uniform1f(L.uContrast, c.contrast)
+      gl.uniform1f(L.uMouseInfluence, c.mouseInfluence)
+      gl.uniform1f(L.uBlackHeight, c.blackHeight)
+      gl.uniform1f(L.uBlackSoftness, c.blackSoftness)
+      gl.uniform1f(L.uBlackWave, c.blackWave)
+      gl.uniform1f(L.uBlackWaveFreq, c.blackWaveFreq)
+      gl.uniform1f(L.uBlackSpeed, c.blackSpeed)
+      gl.uniform1f(L.uBlackBreathe, c.blackBreathe)
+      const pal = paletteRef.current
+      gl.uniform3fv(L.uC0, pal[0])
+      gl.uniform3fv(L.uC1, pal[1])
+      gl.uniform3fv(L.uC2, pal[2])
+      gl.uniform3fv(L.uC3, pal[3])
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.useProgram(glass.program)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, gradTexture)
+      gl.uniform1i(G.uTexture, 0)
+      gl.uniform2f(G.uResolution, canvas.width, canvas.height)
+      gl.uniform2f(G.uMouse, pointer.x, pointer.y)
+      gl.uniform1f(G.uTime, elapsed)
+      gl.uniform1f(G.uFluteCount, fluteCount)
+      gl.uniform1f(G.uRefractionOffset, RECT_FLUTED_CONFIG.refractionOffset)
+      gl.uniform1f(G.uBevelWidth, RECT_FLUTED_CONFIG.bevelWidth)
+      gl.uniform1f(G.uBevelShadow, RECT_FLUTED_CONFIG.bevelShadow)
+      gl.uniform1f(G.uSpecularBevel, RECT_FLUTED_CONFIG.specularBevel)
+      gl.uniform1f(G.uChromaticDispersion, RECT_FLUTED_CONFIG.chromaticDispersion)
+      gl.uniform1f(G.uRoughness, RECT_FLUTED_CONFIG.roughness)
+      gl.uniform1f(G.uVerticalSmear, RECT_FLUTED_CONFIG.verticalSmear)
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+    }
+
+    const render = (now) => {
+      animIdRef.current = requestAnimationFrame(render)
+      if (!footerActive) return
+      drawFrame(now)
+    }
+    ready = true
+    animIdRef.current = requestAnimationFrame(render)
+
+    return () => {
+      try {
+        cancelAnimationFrame(animIdRef.current)
+        footerObserver?.disconnect()
+        resizeObserver?.disconnect()
+        window.removeEventListener("resize", resize)
+        window.removeEventListener("pointermove", onPointerMove)
+        canvas.removeEventListener("webglcontextlost", onContextLost)
+        canvas.removeEventListener("webglcontextrestored", onContextRestored)
+        if (gl) {
+          gl.deleteProgram(liquid.program)
+          gl.deleteShader(liquid.vs)
+          gl.deleteShader(liquid.fs)
+          gl.deleteProgram(glass.program)
+          gl.deleteShader(glass.vs)
+          gl.deleteShader(glass.fs)
+          gl.deleteTexture(gradTexture)
+          gl.deleteFramebuffer(fbo)
+          gl.deleteBuffer(vbo)
+        }
+      } catch (e) {
+        console.warn("WebGL cleanup error", e)
+      }
+    }
+  }, [ctxKey])
+
+  return (
+    <div ref={containerRef} className={`absolute inset-0 overflow-hidden pointer-events-none z-0 ${className}`}>
+      <canvas ref={canvasRef} className="block w-full h-full" />
+    </div>
+  )
+}
+
+function LazyFooterGlass(props) {
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const spacer = document.getElementById("get-in-touch")
+    if (!spacer || !("IntersectionObserver" in window)) {
+      setNear(true)
+      return
+    }
+    // Latch: once the footer has been near, keep the canvas mounted. Tearing
+    // down and recreating a WebGL context while scrolling shows a blank frame
+    // in Safari. The render loop already idles when the footer is off-screen.
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNear(true)
+        io.disconnect()
+      }
+    }, {
+      rootMargin: "40% 0px 40% 0px",
+    })
+    io.observe(spacer)
+    return () => io.disconnect()
+  }, [])
+  return near ? <RectangularFlutedGlassFooter {...props} /> : null
+}
+
+const FOOTER_EASE = cubicBezier(0.33, 1, 0.68, 1)
+const FOOTER_MOBILE = {
+  listFontSize: 24,
+  labelFontSize: 11,
+  listsToHeadlineGap: 96,
+}
+
+function NudgeArrowUp() {
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      aria-hidden="true"
+      className="inline-flex items-center"
+      animate={reduce ? undefined : { y: [0, -4, 0] }}
+      transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }}
+    >
+      <ArrowUp className="w-[1.1em] h-[1.1em]" strokeWidth={2.2} />
+    </motion.span>
+  )
+}
+
+const FOOTER_RANGES = {
+  bar: [0.04, 0.5], headlineStart: 0.08, headlineStep: 0.1, headlineLength: 0.46,
+  linksStart: 0.32, linkStep: 0.05, linkLength: 0.46, labels: [0.48, 0.92],
+  taglineStart: 0.52, taglineStep: 0.06, taglineLength: 0.4, logo: [0.58, 1],
+}
+
+function RiseMask({ progress, range, from = "115%", className = "", children }) {
+  const reduce = useReducedMotion()
+  const y = useTransform(progress, range, [from, "0%"], { ease: FOOTER_EASE, clamp: true })
+  return (
+    <span className={`block overflow-hidden ${className}`}>
+      <motion.span className="block" style={{ y: reduce ? "0%" : y }}>{children}</motion.span>
+    </span>
+  )
+}
+
+function RiseWord({ progress, range, children }) {
+  const reduce = useReducedMotion()
+  const y = useTransform(progress, range, ["135%", "0%"], { ease: FOOTER_EASE, clamp: true })
+  return (
+    <motion.span className="inline-block" style={{ y: reduce ? "0%" : y }}>{children}</motion.span>
+  )
+}
+
+const FOOTER_HEADLINE = "Get in Touch"
+const FOOTER_TAGLINE_LINES = ["Building a brand or launching something new?", "Let's make sure it looks the part."]
+const FOOTER_NAV = [{ label: "HOME", href: "/" }, { label: "SERVICES", href: "/#services" }, { label: "ABOUT", href: "/#about" }, { label: "WORK", href: "/#work" }]
+const FOOTER_SOCIALS = [{ label: "INSTAGRAM", href: "https://www.instagram.com/iyosias.t/" }, { label: "LINKEDIN", href: "https://www.linkedin.com/in/iyosias-tekezeshoa-3524031ba/" }, { label: "X(TWITTER)", href: "https://x.com/IyosiasTeke" }]
+
+function FooterLogoLink({ scrollToTarget }) {
+  const { pathname } = useLocation()
+  const pageTransition = usePageTransition()
+  const navigate = useNavigate()
+
+  const handleClick = () => {
+    if (pathname === "/") {
+      scrollToTarget(0, { duration: 1.6 })
+    } else if (pageTransition?.triggerTransition) {
+      pageTransition.triggerTransition("/")
+    } else {
+      navigate("/")
+    }
+  }
+
+  return (
+    <Logo
+      className="h-[36px] md:h-[44px] mb-[28px] md:mb-[48px] self-start cursor-pointer"
+      onClick={handleClick}
+    />
+  )
+}
+
+const FOOTER_LINK_CLASS = "H5 max-md:!text-[length:var(--fm-list-size)] text-white transition-colors duration-200 hover:text-white/80"
+
+function FooterNavLink({ href, label, scrollToTarget }) {
+  const { pathname } = useLocation()
+  const pageTransition = usePageTransition()
+  const navigate = useNavigate()
+
+  const handleClick = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+
+    const i = href.indexOf("#")
+    const section = i >= 0 ? href.slice(i) : null
+
+    if (pathname === "/") {
+      scrollToTarget(section || 0)
+      return
+    }
+
+    if (section) {
+      try {
+        sessionStorage.setItem(PENDING_SCROLL_KEY, section)
+      } catch {}
+    }
+    if (pageTransition?.triggerTransition) pageTransition.triggerTransition(href)
+    else navigate(href)
+  }
+
+  return (
+    <RollingLink href={href} className={FOOTER_LINK_CLASS} onClick={handleClick}>
+      {label}
+    </RollingLink>
+  )
+}
+
+function SiteLayoutInternal() {
+  const vp = useViewport()
+  const { pathname } = useLocation()
+  const footerTheme = FOOTER_THEMES[pathname] || FOOTER_THEMES.default
+  const lenisRef = useRef(NATIVE_SCROLL)
+
+  const [headerLight, setHeaderLight] = useState(false)
+  const [headerOnFooter, setHeaderOnFooter] = useState(false)
+  const [footerMotionActive, setFooterMotionActive] = useState(false)
+
+  const isCaseStudy = pathname.startsWith("/work/")
+  const heroFade = useMotionValue(isCaseStudy ? 0 : 1)
+  const headerFade = useMotionValue(1)
+
+  const footerReveal = useMotionValue(0)
+  const footerRevealSmooth = useSpring(footerReveal, { stiffness: 70, damping: 16, mass: 0.6, restDelta: 0.0005 })
+  const glassScale = useTransform(footerRevealSmooth, [0, 1], [1.15, 1])
+  // Only show the fixed dark footer when it is close. Hidden, it cannot tint
+  // Safari's bars or show through while the page above is still painting.
+  const [footerNear, setFooterNear] = useState(false)
+  const footerVisibility = footerNear ? "visible" : "hidden"
+  const smoothHeaderFade = useSpring(headerFade, { stiffness: 320, damping: 32, mass: 0.45, restDelta: 0.001 })
+
+  useLayoutEffect(() => {
+    const startHeroFade = pathname.startsWith("/work/") ? 0 : 1
+    try {
+      if (heroFade && typeof heroFade.jump === "function") heroFade.jump(startHeroFade)
+      else if (heroFade && typeof heroFade.set === "function") heroFade.set(startHeroFade)
+
+      if (headerFade && typeof headerFade.jump === "function") headerFade.jump(1)
+      else if (headerFade && typeof headerFade.set === "function") headerFade.set(1)
+
+      if (smoothHeaderFade && typeof smoothHeaderFade.jump === "function") smoothHeaderFade.jump(1)
+      else if (smoothHeaderFade && typeof smoothHeaderFade.set === "function") smoothHeaderFade.set(1)
+    } catch (e) {
+      console.error("Framer motion animation jump failed", e)
+    }
+  }, [pathname, heroFade, headerFade, smoothHeaderFade])
+
+  // Layout effect so the reset happens before paint. In a normal effect the new
+  // page is drawn at the old scroll position for a frame and then jumps.
+  useLayoutEffect(() => {
+    const landingOnSection = !!window.location.hash
+    if (!landingOnSection) {
+      window.scrollTo(0, 0)
+    }
+  }, [pathname])
+
+  const scrollToTarget = useCallback((target, options = {}) => {
+    nativeScrollTo(target, options)
+  }, [])
+
+  useEffect(() => {
+    let frame = null
+    const update = () => {
+      frame = null
+      const target = document.getElementById("get-in-touch")
+      if (!target) return
+      const vh = window.innerHeight || 800
+      const top = target.getBoundingClientRect().top
+      const reveal = Math.min(1, Math.max(0, (vh - top) / vh))
+      footerReveal.set(reveal)
+      setFooterNear(top < vh * 1.5)
+      setFooterMotionActive(reveal > 0.01)
+      setHeaderOnFooter(top <= (window.innerWidth < 768 ? 36 : 47))
+    }
+    const onScroll = () => { if (frame === null) frame = requestAnimationFrame(update) }
+    update()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", onScroll)
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", onScroll)
+    }
+  }, [footerReveal])
+
+  const headlineWords = FOOTER_HEADLINE.split(" ").map((word, i) => {
+    const start = FOOTER_RANGES.headlineStart + i * FOOTER_RANGES.headlineStep
     return (
-        <>
-            <header
-                ref={headerRef}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] bg-white select-none ${BDO_FONT}`}
-            >
-                <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
-                    <div className="col-span-6 pointer-events-auto">
-                        <a href="/" onClick={handleLogoClick} className="relative inline-block cursor-pointer" aria-label="Home">
-                            <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className={logoSize} />
-                        </a>
-                    </div>
-
-                    <nav
-                        className={`hidden lg:flex col-start-7 col-span-6 items-center justify-between pointer-events-none ${textColorClass}`}
-                    >
-                        {NAV.map(({ desktop, target, label }) => (
-                            <a
-                                key={label}
-                                href={hrefFor(target)}
-                                onClick={(e) => handleNavClick(e, target)}
-                                className="block w-fit cursor-pointer pointer-events-auto"
-                            >
-                                <RollText className={NAV_TEXT} text={desktop} />
-                            </a>
-                        ))}
-                        <a
-                            href={GET_IN_TOUCH.href}
-                            className="block w-fit cursor-pointer pointer-events-auto"
-                        >
-                            <RollText className={NAV_TEXT} text={GET_IN_TOUCH.label} />
-                        </a>
-                    </nav>
-
-                    <div className="lg:hidden col-span-6 flex justify-end pointer-events-auto">
-                        <button
-                            ref={menuBtnRef}
-                            type="button"
-                            onClick={() => setMenuOpen(true)}
-                            aria-expanded={menuOpen}
-                            aria-controls="mobile-menu"
-                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full bg-white`}
-                        >
-                            <Roll hover={false} className={MENU_BTN_TEXT}>Menu</Roll>
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            {menuOpen && (
-                <div
-                    aria-hidden="true"
-                    onClick={() => setMenuOpen(false)}
-                    className="hidden md:block lg:hidden fixed inset-0 z-[99]"
-                />
-            )}
-
-            <div
-                id="mobile-menu"
-                ref={mobileMenuRef}
-                style={{ display: "none" }}
-                className={`lg:hidden fixed z-[100] bg-black text-white inset-0 overflow-hidden md:inset-auto md:top-[10px] md:right-[10px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:rounded-[16px] ${BDO_FONT}`}
-            >
-                <div className="absolute top-0 right-0 flex flex-col w-[100vw] h-[100dvh] px-[20px] pb-[40px] md:w-[max(60vw,520px)] md:h-[min(640px,calc(100dvh-20px))] md:p-[20px]">
-                    <div className="flex items-center w-full h-[80px] flex-none md:hidden">
-                        <a href="/" onClick={handleLogoClick} className="block cursor-pointer" aria-label="Home">
-                            <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className="h-[28px] w-auto block" />
-                        </a>
-                    </div>
-
-                    <button
-                        ref={closeBtnRef}
-                        type="button"
-                        onClick={() => setMenuOpen(false)}
-                        aria-label="Close menu"
-                        className={`${MENU_BTN} ${MENU_BOX} absolute z-10 top-[27px] right-[20px] md:top-[12px] md:right-[12px] text-white`}
-                    >
-                        <span ref={closePillRef} aria-hidden="true" className="absolute inset-0 rounded-full bg-white" />
-                        <span className="relative block w-full h-[16px] overflow-hidden">
-                            <span ref={closeLblMenuRef} className="absolute inset-0 flex items-center justify-center pt-[2px]">
-                                <span className={MENU_BTN_TEXT}>Menu</span>
-                            </span>
-                            <span ref={closeLblCloseRef} className="absolute inset-0 flex items-center justify-center pt-[2px]">
-                                <Roll hover={false} className={MENU_BTN_TEXT}>Close</Roll>
-                            </span>
-                        </span>
-                    </button>
-
-                    <nav className="flex flex-col mt-auto mb-[24px] md:mt-0 md:mb-0 md:absolute md:left-0 md:right-0 md:top-[22%] md:px-[40px]">
-                        {NAV.map(({ label, target }, idx) => (
-                            <a
-                                key={label}
-                                href={hrefFor(target)}
-                                onClick={(e) => handleNavClick(e, target)}
-                                className="block w-fit cursor-pointer"
-                            >
-                                <Roll text={label} className={`H3 ${BDO_FONT} !leading-[1.12] uppercase !whitespace-nowrap max-md:!text-[clamp(28px,8.2vw,36px)]`}>
-                                    <MaskRevealText
-                                        as="span"
-                                        mode="words"
-                                        active={revealActive}
-                                        delay={0.45 + idx * 0.12}
-                                        stagger={0.06}
-                                        className="block"
-                                    >
-                                        {label}
-                                    </MaskRevealText>
-                                </Roll>
-                            </a>
-                        ))}
-                    </nav>
-
-                    <div className="md:mt-auto flex flex-col md:px-[20px] md:pb-[28px]">
-                        <div className="h-px w-full bg-white/15 mb-[20px]" />
-
-                        <div className="flex items-start justify-between">
-                            <div className="flex flex-col gap-[4px]">
-                                {SOCIALS_LEFT.map(({ label, href }, idx) => (
-                                    <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="block w-fit cursor-pointer">
-                                        <Roll text={label} className={`Nav ${BDO_FONT} !text-[16px] uppercase`}>
-                                            <MaskRevealText
-                                                as="span"
-                                                mode="words"
-                                                active={revealActive}
-                                                delay={1.0 + idx * 0.08}
-                                                stagger={0.05}
-                                                className="block"
-                                            >
-                                                {label}
-                                            </MaskRevealText>
-                                        </Roll>
-                                    </a>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="h-px w-full bg-white/15 mt-[16px]" />
-
-                        <FitWidth className="mt-[16px]">
-                            <a
-                                href={GET_IN_TOUCH.href}
-                                onClick={() => setMenuOpen(false)}
-                                className="block w-fit cursor-pointer"
-                            >
-                                <Roll text="GET IN TOUCH" className={`H3 ${BDO_FONT} !text-[1em] !leading-[1.05] uppercase block`}>
-                                    <MaskRevealText
-                                        as="span"
-                                        mode="words"
-                                        active={revealActive}
-                                        delay={0.45 + NAV.length * 0.12}
-                                        stagger={0.06}
-                                        className="block"
-                                    >
-                                        GET IN TOUCH
-                                    </MaskRevealText>
-                                </Roll>
-                            </a>
-                        </FitWidth>
-                    </div>
-                </div>
-            </div>
-        </>
+      <React.Fragment key={i}>
+        {i > 0 ? " " : null}
+        <RiseWord progress={footerRevealSmooth} range={[start, start + FOOTER_RANGES.headlineLength]}>{word}</RiseWord>
+      </React.Fragment>
     )
+  })
+
+  const headerDark = headerLight && !headerOnFooter
+
+  return (
+    <ViewportContext.Provider value={vp}>
+      <PageTransitionProvider>
+        <Preloader lenisRef={lenisRef} />
+        <div className="relative w-full overflow-x-clip bg-[var(--bg-dark)] selection:bg-black selection:text-white">
+          <style>{RESPONSIVE_CSS}</style>
+
+          <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
+
+          <TransitionMain className="relative z-10 bg-[var(--bg-dark)] overflow-clip">
+            <Suspense fallback={null}>
+              <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
+            </Suspense>
+          </TransitionMain>
+
+          <div id="get-in-touch" aria-hidden="true" className="relative z-0 w-full h-[100lvh] pointer-events-none" />
+
+          <motion.footer
+            className="absolute md:fixed bottom-0 left-0 z-0 transform-gpu flex flex-col justify-between w-full h-[100lvh] px-[var(--page-pad)] pt-[88px] md:pt-[96px] pb-[calc(24px+env(safe-area-inset-bottom))] md:pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-[calc(24px+env(safe-area-inset-bottom))] text-white overflow-hidden"
+            style={{
+              visibility: footerVisibility,
+              backgroundColor: footerTheme.bg,
+              "--fm-list-size": `${FOOTER_MOBILE.listFontSize}px`,
+              "--fm-label-size": `${FOOTER_MOBILE.labelFontSize}px`,
+              "--fm-gap": `${FOOTER_MOBILE.listsToHeadlineGap}px`,
+            }}
+          >
+            <motion.div style={{ scale: glassScale }} className="absolute inset-0 z-0 will-change-transform">
+              <LazyFooterGlass palette={footerTheme.palette} />
+            </motion.div>
+            <FooterBlackGradient rgb={footerTheme.scrimRgb} disableMotion={vp.isMobile} active={footerMotionActive} />
+
+            <div className="relative z-10 grid grid-cols-2 md:grid-cols-12 gap-x-[16px] gap-y-[128px] md:gap-y-[48px] lg:gap-y-0 mt-auto items-stretch">
+              <div className="col-span-2 md:col-span-12 lg:col-span-6 flex flex-col items-start justify-between text-left">
+                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.logo} className="self-start">
+                  <FooterLogoLink scrollToTarget={scrollToTarget} />
+                </RiseMask>
+                <p className="P1 rwd-balance !text-white/80 max-w-[520px] lg:max-w-none m-0">
+                  {FOOTER_TAGLINE_LINES.map((line, i) => {
+                    const k = FOOTER_TAGLINE_LINES.length - 1 - i
+                    const start = FOOTER_RANGES.taglineStart + k * FOOTER_RANGES.taglineStep
+                    return <RiseMask key={line} progress={footerRevealSmooth} range={[start, start + FOOTER_RANGES.taglineLength]}>{line}</RiseMask>
+                  })}
+                </p>
+              </div>
+
+              <div className="col-span-1 md:col-span-6 lg:col-start-8 lg:col-span-3">
+                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
+                  <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">NAVIGATION</p>
+                </RiseMask>
+                <nav className="flex flex-col gap-[6px] md:gap-0">
+                  {FOOTER_NAV.map(({ label, href }, i) => (
+                    <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
+                      <FooterNavLink href={href} label={label} scrollToTarget={scrollToTarget} />
+                    </RiseMask>
+                  ))}
+                </nav>
+              </div>
+
+              <div className="col-span-1 md:col-span-6 lg:col-start-11 lg:col-span-2">
+                <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.labels}>
+                  <p className="Label max-md:!text-[length:var(--fm-label-size)] text-[var(--text-dark-secondary)] mb-[16px] md:mb-[24px]">SOCIALS</p>
+                </RiseMask>
+                <div className="flex flex-col gap-[6px] md:gap-0">
+                  {FOOTER_SOCIALS.map(({ label, href }, i) => (
+                    <RiseMask key={label} progress={footerRevealSmooth} range={[FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep, FOOTER_RANGES.linksStart + i * FOOTER_RANGES.linkStep + FOOTER_RANGES.linkLength]}>
+                      <RollingLink href={href} target="_blank" rel="noopener noreferrer" className="H5 max-md:!text-[length:var(--fm-list-size)] text-white transition-colors duration-200 hover:text-white/80">{label}</RollingLink>
+                    </RiseMask>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="relative z-10">
+              <a href="mailto:info@iyosiasdesign.com" className="group block no-underline cursor-pointer">
+                <FitText as="h2" wrapperClassName="mt-[var(--fm-gap)] md:mt-[48px]" className="font-[family-name:BDO_Grotesk,var(--font-heading),sans-serif] font-medium tracking-[-0.04em] leading-[0.8] select-none text-white">
+                  <span className="relative block overflow-hidden py-[0.2em] -my-[0.2em]">
+                    <span className="block transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-[160%] will-change-transform">{headlineWords}</span>
+                    <span aria-hidden="true" className="absolute inset-x-0 top-[0.2em] block translate-y-[160%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">{headlineWords}</span>
+                  </span>
+                </FitText>
+              </a>
+            </div>
+
+            <RiseMask progress={footerRevealSmooth} range={FOOTER_RANGES.bar} className="relative z-10 w-full mt-[24px] md:mt-[32px]">
+              <div className="flex justify-between w-full text-[var(--text-dark-secondary)]">
+                <button onClick={() => scrollToTarget(0, { duration: 1.6 })} className="group H6 !text-[12px] md:!text-[14px] inline-flex items-center gap-[6px] whitespace-nowrap uppercase tracking-normal hover:text-white transition-colors cursor-pointer bg-transparent border-0 p-0 text-[var(--text-dark-secondary)]">
+                  <span className="relative inline-block overflow-hidden leading-[1.15]">
+                    <span className="block transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-full will-change-transform">BACK TO THE TOP</span>
+                    <span aria-hidden="true" className="absolute inset-0 block translate-y-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 will-change-transform">BACK TO THE TOP</span>
+                  </span>
+                  <NudgeArrowUp />
+                </button>
+                <span className="H6 !text-[12px] md:!text-[14px] whitespace-nowrap uppercase tracking-normal">©2026 IYOSIAS</span>
+              </div>
+            </RiseMask>
+          </motion.footer>
+        </div>
+      </PageTransitionProvider>
+    </ViewportContext.Provider>
+  )
+}
+
+export default function SiteLayout() {
+  return (
+    <LayoutErrorBoundary>
+      <SiteLayoutInternal />
+    </LayoutErrorBoundary>
+  )
 }
