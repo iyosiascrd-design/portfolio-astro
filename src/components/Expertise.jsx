@@ -43,7 +43,7 @@ function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }
 
       if (reduced) {
         gsap.set(el, {
-          clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(100% 0% 0% 0%)",
+          clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)",
           opacity: active ? 1 : 0,
           scale: 1,
         })
@@ -59,7 +59,7 @@ function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }
         gsap.fromTo(
           el,
           {
-            clipPath: "inset(100% 0% 0% 0%)",
+            clipPath: "inset(0% 0% 100% 0%)",
             scale: startScale,
             opacity: 0.25,
           },
@@ -93,7 +93,7 @@ function MaskedImage({ src, active, scrollSpeedRef, className = "", style = {} }
       src={src}
       alt=""
       decoding="async"
-      style={{ clipPath: "inset(100% 0% 0% 0%)", opacity: 0, ...style }}
+      style={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0, ...style }}
       className={`will-change-[clip-path,transform,opacity] ${className}`}
     />
   )
