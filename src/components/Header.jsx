@@ -203,7 +203,8 @@ function FitWidth({ children, className = "" }) {
     )
 }
 
-export default function Header({ scrollToTarget }) {
+// `dark` = dark text, i.e. the white About section is under the header
+export default function Header({ dark = false, scrollToTarget }) {
     const navigate = useNavigate()
     const location = useLocation()
     const pageTransition = usePageTransition()
@@ -527,15 +528,15 @@ export default function Header({ scrollToTarget }) {
         }
     }
 
-    const textColorClass = "text-black"
+    const textColorClass = dark ? "text-black" : "text-white"
 
-    const logoSize = "h-[28px] lg:h-[34px] w-auto block brightness-0"
+    const logoSize = `h-[28px] lg:h-[34px] w-auto block ${dark ? "brightness-0" : ""}`
 
     return (
         <>
             <header
                 ref={headerRef}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] bg-white select-none ${BDO_FONT}`}
+                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] select-none ${dark ? "bg-white" : "bg-[#050505]"} ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">
@@ -572,7 +573,7 @@ export default function Header({ scrollToTarget }) {
                             onClick={() => setMenuOpen(true)}
                             aria-expanded={menuOpen}
                             aria-controls="mobile-menu"
-                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full bg-white`}
+                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full`}
                         >
                             <Roll hover={false} className={MENU_BTN_TEXT}>Menu</Roll>
                         </button>
