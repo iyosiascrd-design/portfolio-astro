@@ -79,6 +79,27 @@ function readCssColor(name) {
 }
 
 /**
+ * Three box blurs (close to a Gaussian) round off any sharp change of pace in
+ * the ramp. The window narrows at the ends, so black and white stay exact.
+ */
+function soften(lut, radius = 48) {
+  let src = lut
+  for (let pass = 0; pass < 3; pass++) {
+    const out = new Float32Array(src.length)
+    for (let i = 0; i < LUT_SIZE; i++) {
+      const r = Math.min(radius, i, LUT_SIZE - 1 - i)
+      for (let k = 0; k < 3; k++) {
+        let sum = 0
+        for (let j = i - r; j <= i + r; j++) sum += src[j * 3 + k]
+        out[i * 3 + k] = sum / (2 * r + 1)
+      }
+    }
+    src = out
+  }
+  return src
+}
+
+/**
  * Monotone cubic (Fritsch–Butland) through the stops. Linear segments change
  * slope abruptly at every stop, which the eye reads as stripes.
  */
@@ -111,7 +132,7 @@ function buildLut(top) {
         (t3 - t2) * h * m[s + 1]
     }
   }
-  return lut
+  return soften(lut)
 }
 
 /**
