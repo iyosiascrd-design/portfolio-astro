@@ -12,7 +12,7 @@ import {
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
-import ServicesWall from "../components/ServicesWallLazy"
+import ServicesWall from "../components/ServicesWall"
 import Expertise from "../components/Expertise"
 
 import { ViewportContext } from "../lib/viewport"
@@ -413,6 +413,30 @@ export default function Home() {
   }, [pageReady])
 
   const workSectionRef = useRef(null)
+
+  // ServicesWall reads the screen size while rendering, so it must not be server rendered.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
+  // Safari shows the page background wherever it has not painted yet during a
+  // fast scroll. Keep it white while the white section holds the screen.
+  useEffect(() => {
+    const el = document.getElementById("about")
+    if (!el || typeof IntersectionObserver === "undefined") return
+    const set = (color) => {
+      document.documentElement.style.backgroundColor = color
+      document.body.style.backgroundColor = color
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => set(entry.isIntersecting ? "#ffffff" : ""),
+      { rootMargin: "-30% 0px -30% 0px" }
+    )
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      set("")
+    }
+  }, [pageReady])
 
   useEffect(() => {
     if (window.location.hash) return
@@ -928,7 +952,9 @@ export default function Home() {
 
       <div className="relative w-full bg-[var(--bg-dark)] pb-[96px] md:pb-[160px] overflow-y-clip">
         <div className="pt-[44px] md:pt-[200px]">
-          <ServicesWall services={SERVICES_DATA} />
+          <div id="services" className="w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px]">
+            {mounted && <ServicesWall services={SERVICES_DATA} />}
+          </div>
         </div>
       </div>
 
