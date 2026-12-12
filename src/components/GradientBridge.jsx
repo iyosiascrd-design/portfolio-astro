@@ -152,10 +152,7 @@ export default function GradientBridge() {
   useEffect(() => {
     const band = bandRef.current
     const canvas = canvasRef.current
-    // On wide-gamut screens the same values are read as Display P3, which is richer.
-    // Browsers without support ignore the option and stay in sRGB.
-    const p3 = window.matchMedia?.("(color-gamut: p3)").matches
-    const ctx = canvas?.getContext("2d", { alpha: false, colorSpace: p3 ? "display-p3" : "srgb" })
+    const ctx = canvas?.getContext("2d", { alpha: false })
     if (!band || !ctx) return
 
     canvas.width = COLS
