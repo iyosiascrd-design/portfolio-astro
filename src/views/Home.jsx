@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom"
 import React, {
   useState,
   useRef,
@@ -9,14 +8,12 @@ import React, {
 } from "react"
 import {
   motion,
-  useScroll,
-  useSpring,
-  useMotionValue,
-  useTransform,
   useInView,
 } from "framer-motion"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
+import ServicesWall from "../components/ServicesWallLazy"
+import Expertise from "../components/Expertise"
 
 import { ViewportContext } from "../lib/viewport"
 import {
@@ -45,45 +42,6 @@ function smoothDamp(current, target, st, smoothTime, dt) {
 }
 
 const SMOOTH_SLIDE_EASE = [0.22, 1, 0.36, 1]
-const LIST_REVEAL_EASE = [0.16, 1, 0.3, 1]
-
-const listContainerVariants = {
-  hidden: {},
-  show: {
-    transition: {
-      staggerChildren: 0.22,
-      delayChildren: 0.2,
-    },
-  },
-}
-
-const listRowVariants = {
-  hidden: {},
-  show: {
-    transition: {
-      staggerChildren: 0.14,
-      delayChildren: 0.2,
-    },
-  },
-}
-
-const listDividerVariants = {
-  hidden: { scaleX: 0, opacity: 0 },
-  show: {
-    scaleX: 1,
-    opacity: 1,
-    transition: {
-      duration: 1.2,
-      ease: LIST_REVEAL_EASE,
-    },
-  },
-}
-
-const glueLastWords = (str) => {
-  const i = str.lastIndexOf(" ")
-  if (i === -1) return str
-  return str.slice(0, i) + "\u00A0" + str.slice(i + 1)
-}
 
 const TICKER_PRIORITY_COUNT = 4
 const TICKER_MOBILE_PRIORITY_COUNT = 2
@@ -119,223 +77,46 @@ const TICKER_MOBILE = {
 const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352px"
 
 
-const EXPERTISE_DATA = [
+const SERVICES_DATA = [
   {
+    id: "01",
     title: "Brand Identity",
-    description: "Complete positioning, visual systems,\nand brand guideline",
-    tools: ["Adobe Illustrator", "Adobe Photoshop", "Adobe InDesign"],
-    image: "/expertise-brand.webp",
-    tilt: -2,
-    scale: 1,
-    mobileBoost: 1.4,
-    mobileOffset: { x: 12, y: 16 },
+    keywords: "Strategy, positioning, identity\nsystems and guidelines",
+    image: "/brand-identity.webp",
+    captionTitle: "Make your\nDifference Visible",
+    captionText:
+      "Every business has an edge. I sharpen yours into a brand people recognize",
   },
   {
-    title: "Web & UI Design",
-    titleClass: "max-md:!max-w-[4.4em]",
-    description: "High-converting landing pages and responsive Framer sites",
-    tools: ["Figma", "Framer", "Webflow"],
-    image: "/expertise-web.webp",
-    tilt: 1.5,
-    scale: 1.25,
+    id: "02",
+    title: "Digital Design",
+    keywords: "Websites, landing pages and\ndigital experiences",
+    image: "/digital-design.webp",
+    captionTitle: "Make your website\nwork harder",
+    captionText:
+      "Create digital experiences people enjoy, turning curious visitors into customers",
   },
   {
-    title: "Pitch & Presentation",
-    titleClass: "max-md:!max-w-[6.6em]",
-    description: "Decks that win clients,\nfunding, and board approval",
-    tools: ["Canva", "PowerPoint", "Keynote"],
-    image: "/expertise-pitch.webp",
-    tilt: -1.5,
-    scale: 1,
-    desktopOffset: { x: 0, y: 40 },
-    mobileOffset: { x: 0, y: 16 },
+    id: "03",
+    title: "Marketing Assets",
+    keywords: "Pitch decks, presentations\nand campaign design",
+    image: "/communication.webp",
+    captionTitle: "Turn information\ninto influence",
+    captionText:
+      "From pitch decks to campaigns, turn complex ideas into clear visuals that get people to act",
   },
   {
-    title: "3D & Motion",
-    description: "High-impact 3D visuals,\nproduct renders, and video motion",
-    tools: ["Blender", "After Effects", "DaVinci"],
-    image: "/expertise-3d.webp",
-    tilt: 2,
-    scale: 1,
+    id: "04",
+    title: "3D Visuals",
+    keywords: "Product visualization,\narch visualization and motion",
+    image: "/3d-visuals.webp",
+    captionTitle: "Make products feel\npremium before launch",
+    captionText:
+      "High-fidelity renders that build desire and make the future instantly tangible",
   },
 ]
 
-const EXPERTISE_SIZE = {
-  desktop: { area: 38000, maxSide: 290 },
-  tablet: { area: 20000, maxSide: 210 },
-  mobile: { area: 14000, maxSide: 160 },
-}
-
-const fitByArea = (ratio, { area, maxSide }) => {
-  let w = Math.sqrt(area * ratio)
-  let h = w / ratio
-  const longest = Math.max(w, h)
-  if (longest > maxSide) {
-    const k = maxSide / longest
-    w *= k
-    h *= k
-  }
-  return { w: Math.round(w), h: Math.round(h) }
-}
-
-const EXPERTISE_IMAGE_CACHE = new Map()
-
-const readRatio = (img) =>
-  img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : null
-
-function useExpertiseRatios(isMobile) {
-  const [ratios, setRatios] = useState(() => {
-    const initial = {}
-    EXPERTISE_IMAGE_CACHE.forEach((img, src) => {
-      const r = readRatio(img)
-      if (r) initial[src] = r
-    })
-    return initial
-  })
-
-  useEffect(() => {
-    if (isMobile) return
-    let cancelled = false
-
-    const settle = (src, img) => {
-      const r = readRatio(img)
-      if (cancelled || !r) return
-      setRatios((prev) => (prev[src] === r ? prev : { ...prev, [src]: r }))
-    }
-
-    const cancelIdle = whenIdle(() => {
-      EXPERTISE_DATA.forEach(({ image: src }) => {
-        let img = EXPERTISE_IMAGE_CACHE.get(src)
-        if (!img) {
-          img = new Image()
-          img.decoding = "async"
-          EXPERTISE_IMAGE_CACHE.set(src, img)
-          img.src = src
-          img.decode?.().catch(() => {})
-        }
-        if (img.complete) settle(src, img)
-        else img.addEventListener("load", () => settle(src, img), { once: true })
-      })
-    }, 1500)
-
-    return () => {
-      cancelled = true
-      cancelIdle()
-    }
-  }, [isMobile])
-
-  return ratios
-}
-
-const EXPERTISE_CURSOR = {
-  width: 240,
-  height: 240,
-  offsetX: 0,
-  offsetY: 0,
-  stiffness: 120,
-  damping: 26,
-  mass: 0.3,
-}
-const EXPERTISE_SHIFT = 0
-const SITE_DIVIDER = "rgba(0, 0, 0, 0.09)"
-const EXP_DIM_TITLE = 1
-const EXP_DIM_COPY = 1
-const EXP_DIM_TOOLS = 1
-const TILT_ENTER = -3
-const CLIP_HIDDEN = "inset(100% 0% 0% 0%)"
-const CLIP_SHOWN = "inset(0% 0% 0% 0%)"
-
-const ExpertiseCursorImage = ({ x, y, hoveredIndex, ratios }) => {
-  const c = EXPERTISE_CURSOR
-  const sx = useSpring(x, { stiffness: c.stiffness, damping: c.damping, mass: c.mass })
-  const sy = useSpring(y, { stiffness: c.stiffness, damping: c.damping, mass: c.mass })
-
-  const wrapRef = useRef(null)
-  const imgRefs = useRef([])
-  const touchedRef = useRef(false)
-
-  useEffect(() => {
-    wrapRef.current?.querySelectorAll("img").forEach((img) => {
-      img.decode?.().catch(() => {})
-    })
-  }, [])
-
-  const visible = hoveredIndex !== null
-  useLayoutEffect(() => {
-    if (!visible) return
-    if (typeof sx.jump === "function") {
-      sx.jump(x.get())
-      sy.jump(y.get())
-    }
-  }, [visible, sx, sy, x, y])
-
-  useEffect(() => {
-    if (hoveredIndex === null && !touchedRef.current) return
-    touchedRef.current = true
-    const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    EXPERTISE_DATA.forEach((item, i) => {
-      const el = imgRefs.current[i]
-      if (!el) return
-      const active = hoveredIndex === i
-      gsap.to(el, {
-        ...(active
-          ? { clipPath: CLIP_SHOWN }
-          : { onComplete: () => gsap.set(el, { clipPath: CLIP_HIDDEN }) }),
-        opacity: active ? 1 : 0,
-        scale: active ? item.scale * 1.08 : item.scale * 0.82,
-        rotation: active ? item.tilt : item.tilt + TILT_ENTER,
-        duration: reduce ? 0 : active ? 0.65 : 0.45,
-        ease: active ? "expo.out" : "power3.out",
-        overwrite: "auto",
-      })
-    })
-  }, [hoveredIndex])
-
-  return (
-    <motion.div
-      ref={wrapRef}
-      aria-hidden="true"
-      style={{
-        x: sx,
-        y: sy,
-        translateX: c.offsetX,
-        translateY: c.offsetY,
-        width: c.width,
-        height: c.height,
-        marginLeft: -c.width / 2,
-        marginTop: -c.height / 2,
-      }}
-      className="fixed top-0 left-0 z-40 hidden pointer-events-none lg:block"
-    >
-      {EXPERTISE_DATA.map((item, i) => {
-        const { w, h } = fitByArea(ratios[item.image] || 1, EXPERTISE_SIZE.desktop)
-        return (
-          <img
-            key={item.title}
-            ref={(el) => {
-              imgRefs.current[i] = el
-            }}
-            src={item.image}
-            alt=""
-            draggable={false}
-            style={{
-              left: "50%",
-              top: "50%",
-              width: w,
-              height: h,
-              marginLeft: -w / 2 + (item.desktopOffset?.x || 0),
-              marginTop: -h / 2 - (item.desktopOffset?.y || 0),
-              opacity: 0,
-              clipPath: CLIP_HIDDEN,
-              transform: `scale(${item.scale * 0.82}) rotate(${item.tilt + TILT_ENTER}deg)`,
-            }}
-            className="absolute object-contain select-none pointer-events-none will-change-[transform,opacity]"
-          />
-        )
-      })}
-    </motion.div>
-  )
-}
+const SERVICE_IMAGES = SERVICES_DATA.map((s) => s.image)
 
 const RollingText = ({ text, active }) => (
   <span aria-label={text} className="relative inline-flex overflow-hidden align-top whitespace-pre">
@@ -633,37 +414,22 @@ export default function Home() {
 
   const workSectionRef = useRef(null)
 
-  // Mobile: Safari tints its top and bottom bars from fixed elements at the
-  // screen edges. Track which edges are over the white About section (which
-  // includes Expertise) so a thin strip of the right colour can sit there.
-  const [edges, setEdges] = useState({ top: false, bottom: false })
-  useEffect(() => {
-    if (!vp.isMobile) return
-    const update = () => {
-      const r = document.getElementById("about")?.getBoundingClientRect()
-      const covers = (y) => !!r && r.top <= y && r.bottom >= y
-      const top = covers(0)
-      const bottom = covers(window.innerHeight)
-      setEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
-      const color = top && bottom ? "#ffffff" : ""
-      document.documentElement.style.backgroundColor = color
-      document.body.style.backgroundColor = color
-    }
-    update()
-    window.addEventListener("scroll", update, { passive: true })
-    window.addEventListener("resize", update)
-    return () => {
-      window.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
-      document.documentElement.style.backgroundColor = ""
-      document.body.style.backgroundColor = ""
-    }
-  }, [vp.isMobile, pageReady])
-
   useEffect(() => {
     if (window.location.hash) return
     window.scrollTo(0, 0)
   }, [])
+
+  useEffect(() => {
+    if (vp.isMobile) return
+    return whenIdle(() => {
+      SERVICE_IMAGES.forEach((src) => {
+        const img = new Image()
+        img.decoding = "async"
+        img.src = src
+        img.decode?.().catch(() => {})
+      })
+    }, 1500)
+  }, [vp.isMobile])
 
   const [fontsReady, setFontsReady] = useState(
     () => typeof document === "undefined" || document.fonts?.status === "loaded"
@@ -716,81 +482,6 @@ export default function Home() {
       section.style.removeProperty("--hero-copy-w")
     }
   }, [vp.isDesktop, pageReady])
-
-  useLayoutEffect(() => {
-    if (!vp.isDesktop) return
-    let raf = 0
-
-    const align = () => {
-      raf = 0
-      const about = document.querySelector("header nav a:nth-child(3)")
-      const blocks = Array.from(document.querySelectorAll("[data-exp-copy]"))
-      if (!about || !blocks.length) return
-      const target = about.getBoundingClientRect().left
-      if (!target) return
-      const colW = window.matchMedia("(min-width: 1280px)").matches ? 380 : 300
-      const updates = blocks.map((b) => {
-        const row = b.closest("li")
-        const pad = row ? Math.max(0, Math.round(target - (row.getBoundingClientRect().right - colW))) : 0
-        return { el: b, pad }
-      })
-      updates.forEach(({ el, pad }) => {
-        el.style.paddingLeft = `${pad}px`
-      })
-    }
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(align)
-    }
-
-    schedule()
-    const ro = new ResizeObserver(schedule)
-    ro.observe(document.documentElement)
-    window.addEventListener("resize", schedule)
-    document.fonts?.ready?.then(schedule)
-
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      ro.disconnect()
-      window.removeEventListener("resize", schedule)
-      document.querySelectorAll("[data-exp-copy]").forEach((b) => b.style.removeProperty("padding-left"))
-    }
-  }, [vp.isDesktop, pageReady])
-
-  const [activeExpertise, setActiveExpertise] = useState(null)
-  const expertiseRatios = useExpertiseRatios(vp.isMobile)
-  const [hoveredExpertise, setHoveredExpertise] = useState(null)
-  const cursorX = useMotionValue(0)
-  const cursorY = useMotionValue(0)
-
-  const expertiseRefs = useRef([])
-  const [expertiseSeen, setExpertiseSeen] = useState(() => new Set())
-  useEffect(() => {
-    const rows = expertiseRefs.current.filter(Boolean)
-    if (!rows.length || typeof IntersectionObserver === "undefined") {
-      setExpertiseSeen(new Set(EXPERTISE_DATA.map((_, i) => i)))
-      return
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((en) => {
-          if (!en.isIntersecting) return
-          const i = expertiseRefs.current.indexOf(en.target)
-          if (i < 0) return
-          setExpertiseSeen((prev) => (prev.has(i) ? prev : new Set(prev).add(i)))
-          io.unobserve(en.target)
-        })
-      },
-      { threshold: 0.2, rootMargin: "0px 0px -12% 0px" }
-    )
-    rows.forEach((r) => io.observe(r))
-    return () => io.disconnect()
-  }, [])
-  const scrollIndexRef = useRef(null)
-  const lastPointerRef = useRef({ x: -1, y: -1 })
-  const pointerRef = useRef(null)
-  const hoverRef = useRef(null)
-  const isDesktopRef = useRef(vp.isDesktop)
-  isDesktopRef.current = vp.isDesktop
 
   const tickerViewportRef = useRef(null)
   const tickerRef = useRef(null)
@@ -1077,204 +768,6 @@ export default function Home() {
     }
   }, [vp.isMobile])
 
-  useEffect(() => {
-    let frame = null
-    let rowOffsets = []
-
-    const measure = () => {
-      rowOffsets = expertiseRefs.current.map((node) =>
-        node ? node.getBoundingClientRect().top + window.scrollY : 0
-      )
-    }
-
-    const update = () => {
-      frame = null
-      if (!isDesktopRef.current) return
-      const rows = expertiseRefs.current
-      if (!rows.some(Boolean)) return
-
-      const mid = window.scrollY + (window.innerHeight || 800) * 0.7
-      let idx = null
-
-      rowOffsets.forEach((top, i) => {
-        if (top <= mid) idx = i
-      })
-
-      scrollIndexRef.current = idx
-
-      let under = null
-      const p = pointerRef.current
-      if (isDesktopRef.current && p) {
-        rows.forEach((node, i) => {
-          if (!node) return
-          const r = node.getBoundingClientRect()
-          if (p.y >= r.top && p.y < r.bottom && p.x >= r.left && p.x <= r.right) under = i
-        })
-      }
-      if (under !== hoverRef.current) {
-        hoverRef.current = under
-        setHoveredExpertise(under)
-      }
-      setActiveExpertise(under !== null ? under : idx)
-    }
-    const onScroll = () => {
-      if (frame === null) frame = requestAnimationFrame(update)
-    }
-
-    measure()
-    update()
-    const ro = new ResizeObserver(() => {
-      measure()
-      if (frame === null) frame = requestAnimationFrame(update)
-    })
-    ro.observe(document.documentElement)
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", measure)
-    window.addEventListener("resize", onScroll)
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame)
-      ro.disconnect()
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", measure)
-      window.removeEventListener("resize", onScroll)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (vp.isDesktop) return
-
-    hoverRef.current = null
-    setHoveredExpertise(null)
-    setActiveExpertise(null)
-
-    const rows = expertiseRefs.current
-    const imgs = EXPERTISE_DATA.map((_, i) => rows[i]?.querySelector("[data-exp-img]") || null)
-    const texts = EXPERTISE_DATA.map((_, i) =>
-      Array.from(rows[i]?.querySelectorAll("[data-exp-text]") || [])
-    )
-    const toolsLists = EXPERTISE_DATA.map((_, i) => rows[i]?.querySelector("[data-exp-tools]") || null)
-
-    const allTexts = texts.flat()
-    const dimOf = (el) => (el.dataset.expDim === "title" ? EXP_DIM_TITLE : EXP_DIM_COPY)
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    const origin = vp.isMobile ? "100% 100%" : "50% 50%"
-
-    imgs.forEach((img, i) => {
-      if (!img) return
-      const d = EXPERTISE_DATA[i]
-      gsap.set(img, {
-        opacity: 0,
-        scale: d.scale * 0.8,
-        rotation: d.tilt + TILT_ENTER,
-        y: 12,
-        transformOrigin: origin,
-        force3D: true,
-      })
-    })
-    if (allTexts.length) gsap.set(allTexts, { opacity: (_, el) => dimOf(el), force3D: true })
-    toolsLists.forEach((tools) => {
-      if (tools) gsap.set(tools, { opacity: EXP_DIM_TOOLS, force3D: true })
-    })
-
-    let rowTops = []
-    const measureTops = () => {
-      rowTops = rows.map((node) =>
-        node ? node.getBoundingClientRect().top + window.scrollY : Infinity
-      )
-    }
-
-    let current
-    let raf = 0
-
-    const apply = (idx) => {
-      if (idx === current) return
-      current = idx
-      EXPERTISE_DATA.forEach((d, i) => {
-        const active = i === idx
-        rows[i]?.setAttribute("data-focus", active ? "active" : "dim")
-        const img = imgs[i]
-        if (img) {
-          gsap.to(
-            img,
-            active
-              ? {
-                  opacity: 1,
-                  scale: d.scale,
-                  rotation: d.tilt,
-                  y: 0,
-                  duration: reduce ? 0 : 0.8,
-                  ease: "expo.out",
-                  overwrite: "auto",
-                }
-              : {
-                  opacity: 0,
-                  scale: d.scale * 0.8,
-                  rotation: d.tilt + TILT_ENTER,
-                  y: 12,
-                  duration: reduce ? 0 : 0.4,
-                  ease: "power2.out",
-                  overwrite: "auto",
-                }
-          )
-        }
-        if (texts[i].length) {
-          gsap.to(texts[i], {
-            opacity: (_, el) => (active ? 1 : dimOf(el)),
-            duration: reduce ? 0 : 0.35,
-            ease: "power3.out",
-            overwrite: "auto",
-          })
-        }
-        if (toolsLists[i]) {
-          gsap.to(toolsLists[i], {
-            opacity: active ? 1 : EXP_DIM_TOOLS,
-            duration: reduce ? 0 : 0.35,
-            ease: "power3.out",
-            overwrite: "auto",
-          })
-        }
-      })
-    }
-
-    const evaluate = () => {
-      raf = 0
-      const triggerLine = window.scrollY + (window.innerHeight || 800) * 0.7
-      let idx = null
-      for (let i = 0; i < rowTops.length; i++) {
-        if (rowTops[i] <= triggerLine) idx = i
-      }
-      apply(idx)
-    }
-
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(evaluate)
-    }
-
-    measureTops()
-    evaluate()
-
-    const ro = new ResizeObserver(() => {
-      measureTops()
-      schedule()
-    })
-    ro.observe(document.documentElement)
-
-    window.addEventListener("scroll", schedule, { passive: true })
-    window.addEventListener("resize", measureTops)
-    window.addEventListener("resize", schedule)
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      ro.disconnect()
-      window.removeEventListener("scroll", schedule)
-      window.removeEventListener("resize", measureTops)
-      window.removeEventListener("resize", schedule)
-      gsap.killTweensOf([...imgs.filter(Boolean), ...allTexts, ...toolsLists.filter(Boolean)])
-      gsap.set(imgs.filter(Boolean), { clearProps: "transform,transformOrigin" })
-      gsap.set([...allTexts, ...toolsLists.filter(Boolean)], { clearProps: "opacity,transform" })
-      rows.forEach((r) => r?.setAttribute("data-focus", "idle"))
-    }
-  }, [vp.isDesktop, vp.isMobile])
-
   const handleProjectClickRef = useRef(null)
   const handleProjectClick = (projectName) => {
     const lower = projectName.toLowerCase()
@@ -1301,21 +794,6 @@ export default function Home() {
 
   return (
     <div data-page-transition="" className="relative w-full">
-      {vp.isMobile &&
-        createPortal(
-          ["bottom"].map((edge) => {
-            const color = edges[edge] ? "#ffffff" : "#050505"
-            return (
-              <div
-                // A new key remounts the strip, which makes Safari read its colour again
-                key={edge + color}
-                aria-hidden="true"
-                style={{ position: "fixed", left: 0, right: 0, [edge]: -7, height: 12, backgroundColor: color, pointerEvents: "none", zIndex: 45 }}
-              />
-            )
-          }),
-          document.body
-        )}
       <section
         id="work"
         ref={workSectionRef}
@@ -1448,6 +926,12 @@ export default function Home() {
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
       `}</style>
 
+      <div className="relative w-full bg-[var(--bg-dark)] pb-[96px] md:pb-[160px] overflow-y-clip">
+        <div className="pt-[44px] md:pt-[200px]">
+          <ServicesWall services={SERVICES_DATA} />
+        </div>
+      </div>
+
         <section
           id="about"
           className="relative z-10 flex flex-col w-full lg:min-h-screen pt-[80px] md:pt-[120px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
@@ -1477,212 +961,7 @@ export default function Home() {
                 />
               </div>
 
-              <div
-                id="expertise"
-                className="flex flex-col w-full mt-[144px]"
-                onPointerMove={vp.isDesktop ? (e) => {
-                  pointerRef.current = { x: e.clientX, y: e.clientY }
-                  cursorX.set(e.clientX)
-                  cursorY.set(e.clientY)
-                } : undefined}
-                onPointerLeave={() => { pointerRef.current = null }}
-              >
-                <motion.p
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.8, ease: SMOOTH_SLIDE_EASE }}
-                  className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] nav-title mb-[68px] !normal-case text-[#111]"
-                >
-                  Expertise
-                </motion.p>
-
-                {vp.isDesktop && (
-                  <ExpertiseCursorImage
-                    x={cursorX}
-                    y={cursorY}
-                    hoveredIndex={hoveredExpertise}
-                    ratios={expertiseRatios}
-                  />
-                )}
-
-                <motion.ul
-                  variants={listContainerVariants}
-                  initial="hidden"
-                  whileInView="show"
-                  viewport={{ once: true, amount: 0.1, margin: "0px 0px -25% 0px" }}
-                  onMouseLeave={() => {
-                    hoverRef.current = null
-                    setHoveredExpertise(null)
-                    setActiveExpertise(scrollIndexRef.current)
-                  }}
-                  className="flex flex-col m-0 p-0 list-none w-full"
-                >
-                  {EXPERTISE_DATA.map((item, index) => {
-                    const isActive = activeExpertise === index
-                    const isDimmed = activeExpertise !== null && !isActive
-
-                    return (
-                      <motion.li
-                        key={item.title}
-                        ref={(el) => {
-                          expertiseRefs.current[index] = el
-                        }}
-                        variants={listRowVariants}
-                        data-focus={isActive ? "active" : isDimmed ? "dim" : "idle"}
-                        onMouseMove={
-                          vp.isDesktop
-                            ? (e) => {
-                                cursorX.set(e.clientX)
-                                cursorY.set(e.clientY)
-                                const last = lastPointerRef.current
-                                if (e.clientX === last.x && e.clientY === last.y) return
-                                lastPointerRef.current = { x: e.clientX, y: e.clientY }
-                                hoverRef.current = index
-                                setActiveExpertise(index)
-                                setHoveredExpertise(index)
-                              }
-                            : undefined
-                        }
-                        className="flex flex-col w-full m-0"
-                      >
-                        <motion.div
-                          variants={listDividerVariants}
-                          style={{ backgroundColor: SITE_DIVIDER }}
-                          className="w-full h-[1px] origin-left"
-                        />
-
-                        <motion.div
-                          initial={false}
-                          animate={{
-                            x: vp.isDesktop && isActive ? EXPERTISE_SHIFT : 0,
-                          }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 120,
-                            damping: 24,
-                            mass: 1,
-                          }}
-                          className="grid grid-cols-1 gap-[12px] md:grid-cols-2 md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px] py-[28px] md:py-[40px] will-change-transform relative items-start"
-                        >
-                            <motion.div
-                              data-exp-text
-                              data-exp-dim="title"
-                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TITLE : 1 } : undefined}
-                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className="will-change-[opacity]"
-                            >
-                              {vp.isMobile ? (
-                                <h3 className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}>
-                                  {item.title}
-                                </h3>
-                              ) : (
-                                <MaskRevealText
-                                  as="h3"
-                                  mode="words"
-                                  active={pageReady && expertiseSeen.has(index)}
-                                  delay={0.05}
-                                  stagger={0.04}
-                                  className={`${item.titleClass || ""} H2 expertise-title rwd-balance m-0 !tracking-[-0.02em] !leading-[1.1] ![font-family:var(--font-body)] !normal-case max-md:!text-[40px] sm:max-md:portrait:!text-[56px] lg:!text-[clamp(44px,7.6svh,64px)] !text-[#1d1d1f]`}
-                                >
-                                  {item.title}
-                                </MaskRevealText>
-                              )}
-                            </motion.div>
-
-                          <div
-                            data-exp-copy
-                            className="flex flex-col pr-[120px] md:pr-0 md:pt-[4px]"
-                            style={vp.isDesktop ? { paddingRight: EXPERTISE_SHIFT } : undefined}
-                          >
-                            <motion.div
-                              data-exp-text
-                              data-exp-dim="copy"
-                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_COPY : 1 } : undefined}
-                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              className="will-change-[opacity]"
-                            >
-                              {vp.isMobile ? (
-                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]">
-                                  {glueLastWords(item.description)}
-                                </p>
-                              ) : (
-                                <MaskRevealText
-                                  as="p"
-                                  mode="words"
-                                  active={pageReady && expertiseSeen.has(index)}
-                                  delay={0.15}
-                                  stagger={0.015}
-                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[17px] ![font-family:var(--font-body)] rwd-balance whitespace-pre-line m-0 !text-[#1d1d1f]"
-                                >
-                                  {glueLastWords(item.description)}
-                                </MaskRevealText>
-                              )}
-                            </motion.div>
-
-                            <motion.div
-                              data-exp-tools
-                              animate={vp.isDesktop ? { opacity: isDimmed ? EXP_DIM_TOOLS : 1 } : undefined}
-                              transition={{ duration: 0.7, ease: SMOOTH_SLIDE_EASE }}
-                              style={{ color: "#6e6e73" }}
-                              className="mt-[10px] will-change-[opacity]"
-                            >
-                              {vp.isMobile ? (
-                                <p className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0">
-                                  {item.tools.join(", ")}
-                                </p>
-                              ) : (
-                                <MaskRevealText
-                                  as="p"
-                                  mode="words"
-                                  active={pageReady && expertiseSeen.has(index)}
-                                  delay={0.3}
-                                  stagger={0.02}
-                                  className="svc-size H6 !leading-[1.35] !tracking-[-0.005em] !text-[14px] ![font-family:var(--font-body)] m-0"
-                                >
-                                  {item.tools.join(", ")}
-                                </MaskRevealText>
-                              )}
-                            </motion.div>
-                          </div>
-
-                          {(() => {
-                            const fitted = fitByArea(
-                              expertiseRatios[item.image] || 1,
-                              vp.isMobile ? EXPERTISE_SIZE.mobile : EXPERTISE_SIZE.tablet
-                            )
-                            const boost = vp.isMobile ? item.mobileBoost || 1 : 1
-                            const size = { w: Math.round(fitted.w * boost), h: Math.round(fitted.h * boost) }
-                            const nudge = (vp.isMobile && item.mobileOffset) || { x: 0, y: 0 }
-                            return (
-                              <div className="absolute inset-0 flex items-end justify-end pb-[20px] md:items-center md:justify-end md:pb-0 lg:hidden pointer-events-none">
-                                <img
-                                  data-exp-img
-                                  src={item.image}
-                                  alt=""
-                                  aria-hidden="true"
-                                  draggable={false}
-                                  loading="lazy"
-                                  decoding="async"
-                                  style={{ width: size.w, height: size.h, opacity: 0, marginRight: -nudge.x, marginBottom: nudge.y }}
-                                  className="shrink-0 object-contain pointer-events-none select-none will-change-[transform,opacity]"
-                                />
-                              </div>
-                            )
-                          })()}
-                        </motion.div>
-                      </motion.li>
-                    )
-                  })}
-
-                  <motion.li
-                    aria-hidden="true"
-                    variants={listDividerVariants}
-                    style={{ backgroundColor: SITE_DIVIDER }}
-                    className="w-full h-[1px] origin-left list-none"
-                  />
-                </motion.ul>
-              </div>
+              <Expertise />
             </div>
           </div>
           <div className="w-full h-[48px] lg:h-[144px]" aria-hidden="true" />
