@@ -946,12 +946,12 @@ export default function Home() {
           id="about"
           className="relative z-10 flex flex-col w-full lg:min-h-screen pt-[80px] md:pt-[120px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
         >
-          <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[68px] !normal-case text-[#111]">
+          <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[40px] !normal-case text-[#111]">
             About me
           </p>
 
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
-            <div className="flex-shrink-0 lg:self-stretch">
+            <div className="flex-shrink-0 self-end lg:order-2 lg:self-stretch">
               <AboutPortrait />
             </div>
 
