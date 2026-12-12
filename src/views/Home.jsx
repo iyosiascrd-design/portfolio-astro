@@ -32,7 +32,6 @@ import { FETCH_PRIORITY_KEY, whenIdle } from "../lib/loadingHints"
 import { prefetchHero, heroSlugFor, warmAllHeroes } from "../lib/heroPrefetch.js"
 
 import MaskRevealText from "../components/MaskRevealText"
-import ServicesWall from "../components/ServicesWallLazy"
 import { usePageReady, usePageTransition } from "../components/PageTransitionOverlay"
 
 function smoothDamp(current, target, st, smoothTime, dt) {
@@ -119,46 +118,6 @@ const TICKER_MOBILE = {
 
 const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352px"
 
-const SERVICES_DATA = [
-  {
-    id: "01",
-    title: "Brand Identity",
-    keywords: "Strategy, positioning, identity\nsystems and guidelines",
-    image: "/brand-identity.webp",
-    captionTitle: "Make your\nDifference Visible",
-    captionText:
-      "Every business has an edge. I sharpen yours into a brand people recognize",
-  },
-  {
-    id: "02",
-    title: "Digital Design",
-    keywords: "Websites, landing pages and\ndigital experiences",
-    image: "/digital-design.webp",
-    captionTitle: "Make your website\nwork harder",
-    captionText:
-      "Create digital experiences people enjoy, turning curious visitors into customers",
-  },
-  {
-    id: "03",
-    title: "Marketing Assets",
-    keywords: "Pitch decks, presentations\nand campaign design",
-    image: "/communication.webp",
-    captionTitle: "Turn information\ninto influence",
-    captionText:
-      "From pitch decks to campaigns, turn complex ideas into clear visuals that get people to act",
-  },
-  {
-    id: "04",
-    title: "3D Visuals",
-    keywords: "Product visualization,\narch visualization and motion",
-    image: "/3d-visuals.webp",
-    captionTitle: "Make products feel\npremium before launch",
-    captionText:
-      "High-fidelity renders that build desire and make the future instantly tangible",
-  },
-]
-
-const SERVICE_IMAGES = SERVICES_DATA.map((s) => s.image)
 
 const EXPERTISE_DATA = [
   {
@@ -705,18 +664,6 @@ export default function Home() {
     if (window.location.hash) return
     window.scrollTo(0, 0)
   }, [])
-
-  useEffect(() => {
-    if (vp.isMobile) return
-    return whenIdle(() => {
-      SERVICE_IMAGES.forEach((src) => {
-        const img = new Image()
-        img.decoding = "async"
-        img.src = src
-        img.decode?.().catch(() => {})
-      })
-    }, 1500)
-  }, [vp.isMobile])
 
   const [fontsReady, setFontsReady] = useState(
     () => typeof document === "undefined" || document.fonts?.status === "loaded"
@@ -1500,11 +1447,6 @@ export default function Home() {
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
       `}</style>
-      <div className="relative w-full bg-[var(--bg-dark)] pb-[96px] md:pb-[160px] overflow-y-clip">
-        <div className="pt-[44px] md:pt-[200px]">
-          <ServicesWall services={SERVICES_DATA} />
-        </div>
-      </div>
 
         <section
           id="about"
