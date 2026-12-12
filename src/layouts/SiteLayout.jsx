@@ -606,7 +606,7 @@ function SiteLayoutInternal() {
 
         <Header dark={headerDark} opacity={smoothHeaderFade} scrollToTarget={scrollToTarget} lenisRef={lenisRef} />
 
-        <TransitionMain className="relative z-10 bg-[var(--bg-dark)] overflow-clip">
+        <TransitionMain className="relative z-10 bg-[var(--bg-dark)]">
           <Suspense fallback={null}>
             <Outlet context={{ setHeaderLight, scrollToTarget, heroFade, headerFade, lenisRef }} />
           </Suspense>
