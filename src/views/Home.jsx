@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom"
 import React, {
   useState,
   useRef,
@@ -695,35 +696,30 @@ export default function Home() {
 
   const workSectionRef = useRef(null)
 
-  // Mobile: while the white About section fills the screen, make the page
-  // background and theme colour white so Safari's top and bottom bars match it.
+  // Mobile: Safari tints its top and bottom bars from fixed elements at the
+  // screen edges. Track which edges are over the white About section (which
+  // includes Expertise) so a thin strip of the right colour can sit there.
+  const [edges, setEdges] = useState({ top: false, bottom: false })
   useEffect(() => {
     if (!vp.isMobile) return
-    const root = document.documentElement
-    const meta = document.querySelector('meta[name="theme-color"]')
-    const themeBefore = meta?.getAttribute("content")
-    let white = false
-
-    const paint = (next) => {
-      white = next
-      const color = next ? "#ffffff" : ""
-      root.style.backgroundColor = color
-      document.body.style.backgroundColor = color
-      if (themeBefore) meta.setAttribute("content", next ? "#ffffff" : themeBefore)
-    }
     const update = () => {
       const r = document.getElementById("about")?.getBoundingClientRect()
-      const next = !!r && r.top <= 0 && r.bottom >= window.innerHeight
-      if (next !== white) paint(next)
+      const covers = (y) => !!r && r.top <= y && r.bottom >= y
+      const top = covers(0)
+      const bottom = covers(window.innerHeight)
+      setEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
+      const color = top && bottom ? "#ffffff" : ""
+      document.documentElement.style.backgroundColor = color
+      document.body.style.backgroundColor = color
     }
-
     update()
     window.addEventListener("scroll", update, { passive: true })
     window.addEventListener("resize", update)
     return () => {
       window.removeEventListener("scroll", update)
       window.removeEventListener("resize", update)
-      paint(false)
+      document.documentElement.style.backgroundColor = ""
+      document.body.style.backgroundColor = ""
     }
   }, [vp.isMobile, pageReady])
 
@@ -1380,6 +1376,21 @@ export default function Home() {
 
   return (
     <div data-page-transition="" className="relative w-full">
+      {vp.isMobile &&
+        createPortal(
+          ["top", "bottom"].map((edge) => {
+            const color = edges[edge] ? "#ffffff" : "#050505"
+            return (
+              <div
+                // A new key remounts the strip, which makes Safari read its colour again
+                key={edge + color}
+                aria-hidden="true"
+                style={{ position: "fixed", left: 0, right: 0, [edge]: -7, height: 12, backgroundColor: color, pointerEvents: "none", zIndex: 45 }}
+              />
+            )
+          }),
+          document.body
+        )}
       <section
         id="work"
         ref={workSectionRef}
