@@ -151,6 +151,10 @@ export default function Preloader() {
 
         document.body.style.overflow = "hidden"
 
+        // Phones use an absolute overlay so Safari does not take its black for the
+        // bar colour. A #section link lands further down, so that case stays fixed.
+        if (window.location.hash && overlayRef.current) overlayRef.current.style.position = "fixed"
+
         // A blocked frame (page mounting, images decoding) used to make the reels
         // jump ahead. With this, any frame >100ms is treated as 16ms: the animation
         // holds for a beat and resumes where it was instead of skipping.
@@ -368,7 +372,7 @@ export default function Preloader() {
             data-preloader=""
             data-transition-mask=""
             aria-hidden="true"
-            className="fixed inset-0 z-[100000] flex items-center justify-center bg-black pointer-events-auto select-none"
+            className="fixed max-md:absolute inset-0 max-md:h-[100lvh] z-[100000] flex items-center justify-center bg-black pointer-events-auto select-none"
             style={{
                 clipPath: "inset(0% 0% 0% 0%)",
                 WebkitClipPath: "inset(0% 0% 0% 0%)",
