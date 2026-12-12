@@ -203,7 +203,7 @@ function FitWidth({ children, className = "" }) {
     )
 }
 
-export default function Header({ opacity = 1, scrollToTarget }) {
+export default function Header({ scrollToTarget }) {
     const navigate = useNavigate()
     const location = useLocation()
     const pageTransition = usePageTransition()
@@ -220,137 +220,6 @@ export default function Header({ opacity = 1, scrollToTarget }) {
     const closeLblCloseRef = useRef(null)
     const closePillRef = useRef(null)
     const landingRef = useRef(false)
-
-    useEffect(() => {
-        const el = headerRef.current
-        if (!el) return
-
-        const mq = window.matchMedia("(max-width: 767px)")
-        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-        const HIDE_GAIN = 2
-        const SETTLE_DELAY = 180
-        const SETTLE_DURATION = 0.28
-        const JITTER = 1.5
-        const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
-        const FORCE3D = { force3D: true }
-
-        let H = el.offsetHeight
-        let offset = 0
-        let lastY = Math.max(0, window.scrollY)
-        let lastDir = 0
-        let settleTimer = 0
-        let touching = false
-
-        const paint = () => {
-            gsap.set(el, { y: offset, ...FORCE3D })
-        }
-
-        const settle = () => {
-            if (touching) {
-                clearTimeout(settleTimer)
-                settleTimer = setTimeout(settle, SETTLE_DELAY)
-                return
-            }
-            const hide = lastDir > 0 && offset < -4
-            const to = hide ? -H : 0
-            offset = to
-            gsap.to(el, {
-                y: to,
-                duration: reduce ? 0 : SETTLE_DURATION,
-                ease: "power3.out",
-                overwrite: true,
-                ...FORCE3D,
-            })
-        }
-
-        const scheduleSettle = () => {
-            clearTimeout(settleTimer)
-            settleTimer = setTimeout(settle, SETTLE_DELAY)
-        }
-
-        const onScroll = () => {
-            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-            const y = clamp(window.scrollY, 0, maxY)
-            if (landingRef.current) {
-                lastY = y
-                return
-            }
-            const diff = y - lastY
-            lastY = y
-            if (!diff) return
-
-            if (gsap.isTweening(el)) {
-                offset = gsap.getProperty(el, "y")
-                gsap.killTweensOf(el)
-            }
-
-            if (Math.abs(diff) >= JITTER) lastDir = diff
-            H = el.offsetHeight
-            offset =
-                y <= 0 || menuOpen
-                    ? 0
-                    : clamp(offset - (diff > 0 ? diff * HIDE_GAIN : diff), -H, 0)
-
-            paint()
-            scheduleSettle()
-        }
-
-        const onTouchStart = () => {
-            touching = true
-        }
-        const onTouchEnd = () => {
-            touching = false
-            scheduleSettle()
-        }
-        const onScrollEnd = () => {
-            if (!touching) scheduleSettle()
-        }
-
-        const reset = () => {
-            offset = 0
-            gsap.killTweensOf(el)
-            gsap.set(el, { clearProps: "transform" })
-        }
-
-        const attach = () => {
-            lastY = Math.max(0, window.scrollY)
-            window.addEventListener("scroll", onScroll, { passive: true })
-            window.addEventListener("touchstart", onTouchStart, { passive: true })
-            window.addEventListener("touchend", onTouchEnd, { passive: true })
-            window.addEventListener("touchcancel", onTouchEnd, { passive: true })
-            window.addEventListener("scrollend", onScrollEnd, { passive: true })
-        }
-        const detach = () => {
-            window.removeEventListener("scroll", onScroll)
-            window.removeEventListener("touchstart", onTouchStart)
-            window.removeEventListener("touchend", onTouchEnd)
-            window.removeEventListener("touchcancel", onTouchEnd)
-            window.removeEventListener("scrollend", onScrollEnd)
-            clearTimeout(settleTimer)
-            touching = false
-        }
-
-        const onBreakpoint = (e) => {
-            if (e.matches) attach()
-            else {
-                detach()
-                reset()
-            }
-        }
-
-        if (mq.matches) attach()
-        if (menuOpen) {
-            offset = 0
-            gsap.to(el, { y: 0, duration: 0.2, overwrite: true, force3D: true })
-        }
-        mq.addEventListener("change", onBreakpoint)
-
-        return () => {
-            mq.removeEventListener("change", onBreakpoint)
-            detach()
-            reset()
-        }
-    }, [menuOpen, location.pathname])
 
     useEffect(() => {
         const menuEl = mobileMenuRef.current
@@ -658,16 +527,15 @@ export default function Header({ opacity = 1, scrollToTarget }) {
         }
     }
 
-    const textColorClass = "text-white"
+    const textColorClass = "text-black"
 
-    const logoSize = "h-[28px] lg:h-[34px] w-auto block"
+    const logoSize = "h-[28px] lg:h-[34px] w-auto block brightness-0"
 
     return (
         <>
             <header
                 ref={headerRef}
-                style={{ opacity }}
-                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] pointer-events-none select-none lg:mix-blend-difference will-change-transform ${BDO_FONT}`}
+                className={`fixed top-0 left-0 w-full h-[80px] z-50 px-[20px] bg-white select-none ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">
@@ -704,7 +572,7 @@ export default function Header({ opacity = 1, scrollToTarget }) {
                             onClick={() => setMenuOpen(true)}
                             aria-expanded={menuOpen}
                             aria-controls="mobile-menu"
-                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full bg-black/60 backdrop-blur-sm`}
+                            className={`${MENU_BTN} ${MENU_BOX} ${textColorClass} rounded-full bg-white`}
                         >
                             <Roll hover={false} className={MENU_BTN_TEXT}>Menu</Roll>
                         </button>

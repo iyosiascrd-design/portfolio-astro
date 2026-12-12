@@ -1303,7 +1303,7 @@ export default function Home() {
     <div data-page-transition="" className="relative w-full">
       {vp.isMobile &&
         createPortal(
-          ["top", "bottom"].map((edge) => {
+          ["bottom"].map((edge) => {
             const color = edges[edge] ? "#ffffff" : "#050505"
             return (
               <div
