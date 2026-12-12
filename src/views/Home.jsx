@@ -8,7 +8,7 @@ import React, {
 } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import gsap from "gsap"
-import ServicesWall from "../components/ServicesWall"
+import ServicesWallLazy from "../components/ServicesWallLazy"
 import Expertise from "../components/Expertise"
 import GradientBridge from "../components/GradientBridge"
 import AboutPortrait from "../components/AboutPortrait"
@@ -401,10 +401,6 @@ export default function Home() {
   }, [pageReady])
 
   const workSectionRef = useRef(null)
-
-  // ServicesWall reads the screen size while rendering, so it must not be server rendered.
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
 
   // Safari colours its bottom bar from the page background. Turn it white only
   // while the white section is at the bottom edge of the screen.
@@ -940,9 +936,7 @@ export default function Home() {
 
       <div className="relative w-full bg-[var(--bg-dark)] pb-[96px] md:pb-[160px] overflow-y-clip">
         <div className="pt-[44px] md:pt-[200px]">
-          <div id="services" className="w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px]">
-            {mounted && <ServicesWall services={SERVICES_DATA} />}
-          </div>
+          <ServicesWallLazy services={SERVICES_DATA} />
         </div>
       </div>
 
@@ -952,6 +946,10 @@ export default function Home() {
           id="about"
           className="relative z-10 flex flex-col w-full lg:min-h-screen pt-[80px] md:pt-[120px] pb-[48px] md:pb-[64px] px-[var(--page-pad)] bg-white text-[#111]"
         >
+          <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[68px] !normal-case text-[#111]">
+            About me
+          </p>
+
           <div className="w-full flex flex-col gap-[40px] md:gap-[48px] items-start lg:flex-row lg:items-stretch lg:gap-[64px] xl:gap-[138px]">
             <div className="flex-shrink-0 lg:self-stretch">
               <AboutPortrait />
@@ -959,10 +957,6 @@ export default function Home() {
 
             <div className="flex-1 flex flex-col w-full min-w-0">
               <div className="flex flex-col">
-                <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">
-                  About me
-                </p>
-
                 <ScrollWords blocks={ABOUT_BLOCKS} />
               </div>
 

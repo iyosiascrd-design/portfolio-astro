@@ -24,7 +24,7 @@ const ROWS = 512
 const LUT_SIZE = 1024
 
 /** Dome depth as a share of band height. Higher = rounder curve. */
-const BEND_MAX = 0.24
+const BEND_MAX = 0.34
 /** Desktop and landscape tablet get a rounder horizon. */
 const BEND_MAX_WIDE = 0.34
 const WIDE = "(min-width: 1000px) and (orientation: landscape)"

@@ -311,7 +311,7 @@ export default function Expertise() {
 
   return (
     <div ref={containerRef} id="expertise" className="flex flex-col w-full mt-[144px]" onPointerMove={follow}>
-      <p className="H5 sm:max-md:portrait:!text-[28px] pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
+      <p className="H5 !text-[clamp(52px,5.4vw,82px)] !leading-none pb-[4px] mb-[68px] !normal-case text-[#111]">Expertise</p>
 
       <ul
         ref={listRef}
