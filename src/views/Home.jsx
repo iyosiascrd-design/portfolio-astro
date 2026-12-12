@@ -629,33 +629,11 @@ function AboutPortrait() {
   )
 }
 
-const FILL_FROM_OPACITY = 0.18
-
-const FillWord = ({ word, progress, range }) => {
-  const opacity = useTransform(progress, range, [FILL_FROM_OPACITY, 1])
-  return <motion.span style={{ opacity }}>{word}</motion.span>
-}
-
 function ScrollWords({ blocks }) {
-  const ref = useRef(null)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.5"] })
-  const words = blocks.map((b) => b.text.split(" "))
-  const total = words.reduce((sum, w) => sum + w.length, 0)
-  let index = 0
-
   return (
-    <div ref={ref}>
+    <div>
       {blocks.map((block, b) => (
-        <p key={b} className={block.className}>
-          {words[b].map((word, w) => {
-            const i = index++
-            return (
-              <React.Fragment key={w}>
-                <FillWord word={word} progress={scrollYProgress} range={[i / total, (i + 1) / total]} />{" "}
-              </React.Fragment>
-            )
-          })}
-        </p>
+        <p key={b} className={block.className}>{block.text}</p>
       ))}
     </div>
   )
@@ -1521,7 +1499,6 @@ export default function Home() {
       <style>{`
         #about, #about * { --text-light-primary: #111; }
         #about .about-text { color: #111 !important; -webkit-text-fill-color: #111 !important; }
-        #expertise li[data-focus="dim"] :is([data-exp-text], [data-exp-tools]) * { color: #c4c4c4 !important; -webkit-text-fill-color: #c4c4c4 !important; }
       `}</style>
       <div className="relative w-full bg-[var(--bg-dark)] pb-[96px] md:pb-[160px] overflow-y-clip">
         <div className="pt-[44px] md:pt-[200px]">
