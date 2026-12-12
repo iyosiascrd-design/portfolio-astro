@@ -422,23 +422,28 @@ export default function Header({ scrollToTarget }) {
     // and track which section is under the reading line so the nav can show where you are.
     useEffect(() => {
         let lastY = window.scrollY
+        let travel = 0 // distance scrolled in the current direction
         let ticking = false
 
         const compute = () => {
             ticking = false
             const y = window.scrollY
             const dy = y - lastY
+            lastY = y
+            if (dy !== 0) travel = Math.sign(dy) === Math.sign(travel) ? travel + dy : dy
 
             setScrolled(y > 8)
 
+            // Hide after a little downward travel; only show again after a deliberate scroll up,
+            // so small bounces during iOS momentum scrolling can't bring it back.
             if (menuOpen || y < 120 || landingRef.current || performance.now() < lockRef.current) {
                 setHidden(false)
-            } else if (dy > 6) {
+                travel = 0
+            } else if (travel > 10) {
                 setHidden(true)
-            } else if (dy < -6) {
+            } else if (travel < -28) {
                 setHidden(false)
             }
-            if (Math.abs(dy) > 6) lastY = y
 
             let next = null
             if (location.pathname === WORK_ROUTE) {
@@ -642,11 +647,15 @@ export default function Header({ scrollToTarget }) {
                 ref={headerRef}
                 onFocus={() => setHidden(false)}
                 style={{
-                    transitionProperty: "height, transform",
+                    transitionProperty: "height, transform, opacity",
                     transitionDuration: "300ms",
                     transitionTimingFunction: "cubic-bezier(0.32, 0.72, 0, 1)",
+                    transform: hidden
+                        ? "translate3d(0, calc(-100% - env(safe-area-inset-top, 0px) - 12px), 0)"
+                        : "translate3d(0, 0, 0)",
+                    opacity: hidden ? 0 : 1,
                 }}
-                className={`fixed top-0 left-0 w-full z-50 mix-blend-difference text-white pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] select-none motion-reduce:!transition-none ${scrolled ? "h-[56px]" : "h-[80px]"} ${hidden ? "-translate-y-full" : "translate-y-0"} ${BDO_FONT}`}
+                className={`fixed top-0 left-0 w-full z-50 mix-blend-difference text-white pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] select-none motion-reduce:!transition-none ${scrolled ? "h-[56px]" : "h-[80px]"} ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
                     <div className="col-span-6 pointer-events-auto">

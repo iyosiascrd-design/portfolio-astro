@@ -44,15 +44,15 @@ function MaskedImage({ src, active, className = "", style = {} }) {
           el,
           {
             clipPath: "inset(100% 0% 0% 0%)",
-            scale: 1.05,
-            opacity: 0.4,
+            scale: 1.03,
+            opacity: 0.25,
           },
           {
             clipPath: "inset(0% 0% 0% 0%)",
             scale: 1,
             opacity: 1,
-            duration: 0.65,
-            ease: "power3.out",
+            duration: 1.05,
+            ease: "power4.out",
             clearProps: "transform",
           }
         )
@@ -61,8 +61,8 @@ function MaskedImage({ src, active, className = "", style = {} }) {
           clipPath: "inset(0% 0% 100% 0%)",
           opacity: 0,
           scale: 1,
-          duration: 0.35,
-          ease: "power2.inOut",
+          duration: 0.55,
+          ease: "power3.inOut",
         })
       }
     }, imgRef)
