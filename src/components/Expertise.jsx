@@ -31,81 +31,96 @@ function getSpeedFactor(velocityPxPerMs) {
 }
 
 function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = "", style = {} }) {
+  const wrapRef = useRef(null)
   const imgRef = useRef(null)
 
   useEffect(() => {
-    const el = imgRef.current
-    if (!el) return
+    const wrap = wrapRef.current
+    const img = imgRef.current
+    if (!wrap || !img) return
 
     const ctx = gsap.context(() => {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      gsap.killTweensOf(el)
+      gsap.killTweensOf([wrap, img])
 
       if (reduced) {
-        gsap.set(el, {
-          clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)",
-          opacity: active ? 1 : 0,
-          scale: 1,
-        })
+        gsap.set(wrap, { clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)" })
+        gsap.set(img, { opacity: active ? 1 : 0, scale: 1 })
         return
       }
 
       const slowFactor = fast ? 0 : getSpeedFactor(scrollSpeedRef?.current ?? FAST_SPEED)
 
       if (active) {
-        const duration = fast ? 0.46 : 0.75 + slowFactor * 0.45
-        const startScale = fast ? 1.022 : 1.03 + slowFactor * 0.015
+        const duration = fast ? 0.48 : 0.75 + slowFactor * 0.45
+        const startScale = fast ? 1.06 : 1.05 + slowFactor * 0.015
+
         gsap.fromTo(
-          el,
-          {
-            clipPath: "inset(0% 0% 100% 0%)",
-            scale: startScale,
-            opacity: fast ? 0.35 : 0.25,
-          },
+          wrap,
+          { clipPath: "inset(0% 0% 100% 0%)" },
           {
             clipPath: "inset(0% 0% 0% 0%)",
-            scale: 1,
-            opacity: 1,
             duration,
             ease: "power4.out",
+          }
+        )
+
+        gsap.fromTo(
+          img,
+          { scale: startScale, opacity: 0.35 },
+          {
+            scale: 1,
+            opacity: 1,
+            duration: duration * 1.05,
+            ease: "power3.out",
             clearProps: "transform",
           }
         )
       } else {
-        const duration = fast ? 0.24 : 0.4 + slowFactor * 0.2
-        gsap.to(el, {
+        const hideDuration = fast ? 0.24 : 0.4 + slowFactor * 0.2
+        gsap.to(wrap, {
           clipPath: "inset(0% 0% 100% 0%)",
+          duration: hideDuration,
+          ease: "power2.inOut",
+        })
+        gsap.to(img, {
           opacity: 0,
           scale: 1,
-          duration,
+          duration: hideDuration,
           ease: "power2.inOut",
         })
       }
-    }, imgRef)
+    }, wrapRef)
 
     return () => ctx.revert()
   }, [active, fast, scrollSpeedRef])
 
   return (
-    <img
-      ref={imgRef}
-      src={src}
-      alt=""
-      decoding="async"
-      style={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0, ...style }}
-      className={`will-change-[clip-path,transform,opacity] ${className}`}
-    />
+    <div
+      ref={wrapRef}
+      style={{ clipPath: "inset(0% 0% 100% 0%)", ...style }}
+      className={`overflow-hidden ${className}`}
+    >
+      <img
+        ref={imgRef}
+        src={src}
+        alt=""
+        decoding="async"
+        style={{ opacity: 0, transformOrigin: "50% 50%" }}
+        className="w-full h-full object-contain will-change-[transform,opacity]"
+      />
+    </div>
   )
 }
 
-// Desktop cursor preview: snappy start with a soft ease-out settle.
+// Desktop cursor preview: top-down wipe on wrapper + scale-down on inner image.
 function PreviewImage({ src, show }) {
   return (
     <MaskedImage
       src={src}
       active={show}
       fast
-      className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px] max-w-none object-contain"
+      className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px]"
     />
   )
 }
@@ -118,7 +133,7 @@ function RowImage({ src, index, active, scrollSpeedRef }) {
         src={src}
         active={active === index}
         scrollSpeedRef={scrollSpeedRef}
-        className="w-full h-full object-contain"
+        className="w-full h-full"
       />
     </div>
   )
