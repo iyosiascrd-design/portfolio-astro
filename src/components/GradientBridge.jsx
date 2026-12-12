@@ -44,11 +44,10 @@ const STOPS = [
   [0.11, "#0b0704"],
   [0.17, "#1a0c05"],
   [0.23, "#381305"],
-  [0.29, "#6e2206"],
-  [0.35, "#ae390a"],
-  [0.4, "#da4a0e"],
-  [0.44, "#e6530f"],
-  [0.5, "#f56a12"],
+  [0.3, "#661f06"],
+  [0.37, "#97300a"],
+  [0.44, "#c5430d"],
+  [0.5, "#ed6411"],
   [0.542, "#f67914"],
   [0.583, "#f78a1a"],
   [0.625, "#f89a26"],
@@ -78,9 +77,6 @@ function readCssColor(name) {
   const m = raw.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i)
   return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0]
 }
-
-// Sub-level dither (under ±1 of 255): breaks up banding without reading as grain.
-const DITHER = Float32Array.from({ length: COLS * ROWS }, () => Math.random() - Math.random())
 
 /**
  * Monotone cubic (Fritsch–Butland) through the stops. Linear segments change
@@ -136,10 +132,9 @@ function paint(ctx, image, lut, top, bottom, bendMax) {
       const u = (2 * x) / (COLS - 1) - 1
       const p = clamp01((v - depth * (1 - u * u)) / span)
       const k = ((p * (LUT_SIZE - 1)) | 0) * 3
-      const n = p > 0.03 && p < 0.97 ? DITHER[y * COLS + x] : 0
-      px[i++] = lut[k] + n
-      px[i++] = lut[k + 1] + n
-      px[i++] = lut[k + 2] + n
+      px[i++] = lut[k]
+      px[i++] = lut[k + 1]
+      px[i++] = lut[k + 2]
       px[i++] = 255
     }
   }
