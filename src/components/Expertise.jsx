@@ -30,7 +30,15 @@ function getSpeedFactor(velocityPxPerMs) {
   return 1 - (speed - SLOW_SPEED) / (FAST_SPEED - SLOW_SPEED)
 }
 
-function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = "", style = {} }) {
+function MaskedImage({
+  src,
+  active,
+  scrollSpeedRef,
+  fast = false,
+  instantShow = false,
+  className = "",
+  style = {},
+}) {
   const wrapRef = useRef(null)
   const imgRef = useRef(null)
 
@@ -43,7 +51,7 @@ function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = ""
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       gsap.killTweensOf([wrap, img])
 
-      if (reduced) {
+      if (reduced || (active && instantShow)) {
         gsap.set(wrap, { clipPath: active ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)" })
         gsap.set(img, { opacity: active ? 1 : 0, scale: 1 })
         return
@@ -93,7 +101,7 @@ function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = ""
     }, wrapRef)
 
     return () => ctx.revert()
-  }, [active, fast, scrollSpeedRef])
+  }, [active, fast, instantShow, scrollSpeedRef])
 
   return (
     <div
@@ -113,13 +121,14 @@ function MaskedImage({ src, active, scrollSpeedRef, fast = false, className = ""
   )
 }
 
-// Desktop cursor preview: top-down wipe on wrapper + scale-down on inner image.
-function PreviewImage({ src, show }) {
+// Desktop cursor preview: animates on the first hover, then shows directly on later switches.
+function PreviewImage({ src, show, instantShow }) {
   return (
     <MaskedImage
       src={src}
       active={show}
       fast
+      instantShow={instantShow}
       className="absolute -left-[130px] -top-[130px] w-[260px] h-[260px]"
     />
   )
@@ -141,6 +150,7 @@ function RowImage({ src, index, active, scrollSpeedRef }) {
 
 export default function Expertise() {
   const [hovered, setHovered] = useState(null)
+  const [hasAnimatedPreview, setHasAnimatedPreview] = useState(false)
 
   // Which row is active (-1 = none yet). An IntersectionObserver watches a thin band at the
   // reading line, so nothing runs on every scroll event and nothing forces layout.
@@ -242,6 +252,7 @@ export default function Expertise() {
               sx.jump(e.clientX)
               sy.jump(e.clientY)
               setHovered(i)
+              setHasAnimatedPreview(true)
             }}
             onPointerLeave={() => setHovered(null)}
             style={{ transitionTimingFunction: TEXT_EASE }}
@@ -264,7 +275,12 @@ export default function Expertise() {
 
       <motion.div aria-hidden="true" style={{ x: sx, y: sy }} className="fixed top-0 left-0 z-40 hidden lg:block pointer-events-none">
         {ITEMS.map((item, i) => (
-          <PreviewImage key={item.image} src={item.image} show={hovered === i} />
+          <PreviewImage
+            key={item.image}
+            src={item.image}
+            show={hovered === i}
+            instantShow={hasAnimatedPreview}
+          />
         ))}
       </motion.div>
     </div>
