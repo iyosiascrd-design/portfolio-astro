@@ -8,11 +8,16 @@ import { usePageTransition, announcePageLanded } from "./PageTransitionOverlay"
 
 const LOGO_WHITE = "/iyosias-logo-white.svg"
 
+// Desktop nav sits on the page's 12-column grid (20px margin, 20px gutter).
+// The nav is a 7-column subgrid that starts at page column 6, so these slots land on
+// page columns 6, 8 and 10, and "Get In Touch" is right-aligned in columns 11-12.
+// Change the col-start numbers to move a link (sub-column n = page column n + 5).
 const NAV = [
-    { label: "Work", desktop: "Work", target: "#work" },
-    { label: "Services", desktop: "Service", target: "#services" },
-    { label: "About Me", desktop: "About Me", target: "#about" },
+    { label: "Work", desktop: "Work", target: "#work", col: "col-start-1 row-start-1" },
+    { label: "Services", desktop: "Service", target: "#services", col: "col-start-3 row-start-1" },
+    { label: "About Me", desktop: "About Me", target: "#about", col: "col-start-5 row-start-1" },
 ]
+const GET_IN_TOUCH_COL = "col-start-6 col-span-2 row-start-1 justify-self-end"
 
 const WORK_ROUTE = "/work"
 const hrefFor = (target) => (target === "#work" ? WORK_ROUTE : target)
@@ -452,7 +457,12 @@ export default function Header({ scrollToTarget }) {
                 const line = window.innerHeight * 0.4
                 for (const t of ["#services", "#about"]) {
                     const el = document.querySelector(t)
-                    if (el && el.getBoundingClientRect().top <= line) next = t
+                    if (!el) continue
+                    const r = el.getBoundingClientRect()
+                    // Active only while the reading line is inside the section. The old test
+                    // (top <= line) was also true for a zero-size box (e.g. display: contents)
+                    // and for anything already scrolled past, so the link could stay lit.
+                    if (r.top <= line && r.bottom > line) next = t
                 }
             }
             setActiveTarget(next)
@@ -658,7 +668,7 @@ export default function Header({ scrollToTarget }) {
                 className={`fixed top-0 left-0 w-full z-50 mix-blend-difference text-white pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] select-none motion-reduce:!transition-none ${scrolled ? "h-[56px]" : "h-[80px]"} ${BDO_FONT}`}
             >
                 <div ref={rowRef} className="grid grid-cols-12 gap-x-[20px] items-center h-full">
-                    <div className="col-span-6 pointer-events-auto">
+                    <div className="col-span-6 lg:col-span-5 row-start-1 pointer-events-auto">
                         <a href="/" onClick={handleLogoClick} className="relative inline-block cursor-pointer" aria-label="Home">
                             <img src={LOGO_WHITE} alt="Iyosias" draggable={false} className={logoSize} />
                         </a>
@@ -666,9 +676,9 @@ export default function Header({ scrollToTarget }) {
 
                     <nav
                         aria-label="Primary"
-                        className={`hidden lg:flex col-start-7 col-span-6 items-center justify-end gap-x-[40px] pointer-events-none ${textColorClass}`}
+                        className={`hidden lg:grid col-start-6 col-span-7 row-start-1 grid-cols-subgrid items-center pointer-events-none ${textColorClass}`}
                     >
-                        {NAV.map(({ desktop, target, label }) => {
+                        {NAV.map(({ desktop, target, label, col }) => {
                             const isActive = activeTarget === target
                             return (
                                 <a
@@ -676,7 +686,7 @@ export default function Header({ scrollToTarget }) {
                                     href={hrefFor(target)}
                                     onClick={(e) => handleNavClick(e, target)}
                                     aria-current={isActive ? (target === "#work" ? "page" : "location") : undefined}
-                                    className={`block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current [@media(hover:hover)]:hover:opacity-100 ${isActive ? "opacity-100" : "opacity-60"}`}
+                                    className={`${col} block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current [@media(hover:hover)]:hover:opacity-100 ${isActive ? "opacity-100" : "opacity-60"}`}
                                 >
                                     <RollText className={NAV_TEXT} text={desktop} />
                                 </a>
@@ -684,13 +694,13 @@ export default function Header({ scrollToTarget }) {
                         })}
                         <a
                             href={GET_IN_TOUCH.href}
-                            className="block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
+                            className={`${GET_IN_TOUCH_COL} block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current`}
                         >
                             <RollText className={NAV_TEXT} text={GET_IN_TOUCH.label} />
                         </a>
                     </nav>
 
-                    <div className="lg:hidden col-span-6 flex justify-end pointer-events-auto">
+                    <div className="lg:hidden col-start-7 col-span-6 row-start-1 flex justify-end pointer-events-auto">
                         <button
                             ref={menuBtnRef}
                             type="button"

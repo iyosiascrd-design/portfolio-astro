@@ -87,7 +87,7 @@ const TICKER_IMG_SIZES = "(max-width: 767px) 72vw, (max-width: 1023px) 42vw, 352
 
 
 const ABOUT_TEXT_CLASS =
-  "H2 about-text max-md:!text-[min(34px,8.4vw)] !font-semibold rwd-pretty max-md:[text-wrap:wrap] w-full max-w-[900px] !uppercase"
+  "H2 about-text max-md:!text-[min(31px,7.7vw)] md:!text-[clamp(40px,4.4vw,52px)] !font-semibold rwd-pretty max-md:[text-wrap:wrap] w-full max-w-[900px] !uppercase"
 
 const ABOUT_BLOCKS = [
   {
@@ -457,40 +457,6 @@ export default function Home() {
     }
   }, [fontsReady])
 
-  useLayoutEffect(() => {
-    const section = workSectionRef.current
-    if (!section || !vp.isDesktop) return
-    let raf = 0
-
-    const align = () => {
-      raf = 0
-      const about = document.querySelector("header nav a:nth-child(3)")
-      const main = section.querySelector("main")
-      if (!about || !main) return
-      const target = about.getBoundingClientRect().left
-      const mainRight = main.getBoundingClientRect().right
-      if (!target) return
-      const width = Math.round(mainRight - target)
-      if (width > 200) section.style.setProperty("--hero-copy-w", `${width}px`)
-    }
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(align)
-    }
-
-    schedule()
-    const ro = new ResizeObserver(schedule)
-    ro.observe(document.documentElement)
-    window.addEventListener("resize", schedule)
-    document.fonts?.ready?.then(schedule)
-
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      ro.disconnect()
-      window.removeEventListener("resize", schedule)
-      section.style.removeProperty("--hero-copy-w")
-    }
-  }, [vp.isDesktop, pageReady])
-
   const tickerViewportRef = useRef(null)
   const tickerRef = useRef(null)
   const tickerWrapRef = useRef(null)
@@ -830,7 +796,7 @@ export default function Home() {
                 active={pageReady}
                 delay={0.25}
                 stagger={0.03}
-                className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end lg:max-[1599px]:hidden"
+                className="svc-size Body rwd-pretty !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[calc((100%_-_220px)/4_+_40px)] lg:shrink-0 m-0 p-0 text-left self-end hidden min-[1600px]:block"
               >
                 {"I close the gap between how good your\nbusiness is and how it looks. Through\nthoughtful branding, design, and visual\nstorytelling, I help businesses reflect\ntheir true value, build trust, and make\na lasting impression."}
               </MaskRevealText>
@@ -840,7 +806,7 @@ export default function Home() {
                 active={pageReady}
                 delay={0.25}
                 stagger={0.03}
-                className="svc-size Body rwd-pretty !leading-[1.35] !tracking-[-0.005em] !text-[16px] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[var(--hero-copy-w,300px)] lg:shrink-0 m-0 p-0 text-left self-end hidden lg:max-[1599px]:block"
+                className="svc-size Body rwd-pretty !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] max-w-[440px] sm:max-md:portrait:max-w-[560px] sm:max-md:portrait:self-start lg:max-w-none lg:w-[calc((100%_-_220px)/4_+_40px)] lg:shrink-0 m-0 p-0 text-left self-end min-[1600px]:hidden max-lg:[text-wrap:balance]"
               >
                 {"I close the gap between how good your business is and how it looks. Through thoughtful branding, design, and visual storytelling, I help businesses reflect their true value, build trust, and make a lasting impression."}
               </MaskRevealText>
@@ -856,7 +822,7 @@ export default function Home() {
                 Selected Work
               </MaskRevealText>
 
-              <div className="hidden md:block lg:w-[var(--hero-copy-w,300px)] lg:shrink-0">
+              <div className="hidden md:block lg:w-[calc((100%_-_220px)/4_+_40px)] lg:shrink-0">
                 <MaskRevealText
                   mode="words"
                   active={pageReady}

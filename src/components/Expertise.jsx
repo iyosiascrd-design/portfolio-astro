@@ -4,10 +4,10 @@ import gsap from "gsap"
 
 // src/components/Expertise.jsx
 const ITEMS = [
-  { title: "Brand Identity", text: "Complete positioning, visual systems, and brand guideline", tools: "Adobe Illustrator, Adobe Photoshop, Adobe InDesign", image: "/expertise-brand.webp" },
-  { title: "Web & UI Design", text: "High-converting landing pages and responsive Framer sites", tools: "Figma, Framer, Webflow", image: "/expertise-web.webp" },
-  { title: "Pitch & Presentation", text: "Decks that win clients, funding, and board approval", tools: "Canva, PowerPoint, Keynote", image: "/expertise-pitch.webp" },
-  { title: "3D & Motion", text: "High-impact 3D visuals, product renders, and video motion", tools: "Blender, After Effects, DaVinci", image: "/expertise-3d.webp" },
+  { title: "Brand\nIdentity", text: "Complete positioning, visual systems, and brand guideline", tools: "Adobe Illustrator, Adobe Photoshop, Adobe InDesign", image: "/expertise-brand.webp" },
+  { title: "Web &\nUI Design", text: "High-converting landing pages and responsive Framer sites", tools: "Figma, Framer, Webflow", image: "/expertise-web.webp" },
+  { title: "Pitch &\nPresentation", text: "Decks that win clients, funding, and board approval", tools: "Canva, PowerPoint, Keynote", image: "/expertise-pitch.webp" },
+  { title: "3D &\nMotion", text: "High-impact 3D visuals, product renders, and video motion", tools: "Blender, After Effects, DaVinci", image: "/expertise-3d.webp" },
 ]
 
 const LINE = 0.55
@@ -327,15 +327,15 @@ export default function Expertise() {
             onPointerEnter={(e) => activateRow(e, i)}
             onPointerMove={(e) => activateRow(e, i)}
             style={{ transitionTimingFunction: TEXT_EASE }}
-            className="group border-t border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_360px] text-[#d1d1d6] data-[active=true]:text-black transition-colors duration-[700ms] motion-reduce:transition-none"
+            className="group border-t first:border-t-0 border-black/10 grid grid-cols-[minmax(0,1fr)_96px] items-end gap-[16px] py-[28px] md:py-[40px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] md:items-center md:gap-[32px] lg:grid-cols-[minmax(0,1fr)_calc((100vw_-_260px)/4_+_40px)] text-[var(--text-light-disabled)] data-[active=true]:text-[var(--text-light-primary)] transition-colors duration-[700ms] motion-reduce:transition-none"
           >
-            <h3 className="H4 rwd-pretty col-span-2 md:col-span-1 m-0 !normal-case !text-[24px] lg:!text-[length:var(--type-h4-size)]">{item.title}</h3>
-            <div>
-              <p className="H6 m-0 !text-[17px] !leading-[1.35]">{item.text}</p>
-              <p
-                style={{ transitionTimingFunction: TEXT_EASE }}
-                className="H6 m-0 mt-[10px] !text-[14px] !leading-[1.35] group-data-[active=true]:text-[#737373] transition-colors duration-[700ms] motion-reduce:transition-none"
-              >
+            <h3 className="H4 rwd-pretty whitespace-pre-line col-span-2 md:col-span-1 m-0 !normal-case !text-[length:var(--type-row-title-size)]">{item.title}</h3>
+            <div
+              style={{ transitionTimingFunction: TEXT_EASE }}
+              className="text-[var(--text-light-disabled)] group-data-[active=true]:text-[var(--text-light-paragraph)] transition-colors duration-[700ms] motion-reduce:transition-none"
+            >
+              <p className="m-0 font-normal !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)]">{item.text}</p>
+              <p className="m-0 mt-2 font-normal !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)]">
                 {item.tools}
               </p>
             </div>

@@ -69,15 +69,18 @@
 
   /* Color Tokens — Dark Theme Text */
   --text-dark-primary: #ffffff;
-  --text-dark-secondary: #cccccc;
-  --text-dark-muted: #8f8f8f; /* ~6:1 on --bg-dark (was #666, ~3.5:1) */
-  --text-dark-dim: #cccccc;
+  --text-dark-secondary: #d4d4d4; /* neutral-300 */
+  --text-dark-muted: #a1a1a1; /* neutral-400, ~7.9:1 on --bg-dark */
+  --text-dark-dim: #d4d4d4; /* neutral-300 */
+  --text-dark-faint: #525252; /* neutral-600, dimmed rows while another service is hovered */
 
   /* Color Tokens — Light Theme Text */
   --text-light-primary: #000000;
-  --text-light-secondary: #71717b;
+  --text-light-secondary: #737373; /* neutral-500, ~4.7:1 on white (AA) */
   --text-light-body: var(--text-light-primary); /* case study paragraphs */
-  --text-light-disabled: #cccccc;
+  --text-light-paragraph: #5a5a5a; /* ~6.9:1 on white, Expertise paragraph text (matches the case-study body copy) */
+  --text-light-disabled: #d4d4d4; /* neutral-300, inactive rows */
+  --text-light-faint: #e5e5e5; /* neutral-200, paragraph text in inactive rows (lighter than the title) */
 
   /* Color Tokens — Borders */
   --border-dark: rgba(255, 255, 255, 0.1);
@@ -109,6 +112,11 @@
   --type-h6-size: 20px;
   --type-h6-line-height: 1.3;
   --type-h6-letter-spacing: 0em;
+
+  /* List row titles (Expertise rows, Services rows): one size in both sections.
+     The fluid version keeps nowrap Services titles inside their column on narrow desktops. */
+  --type-row-title-size: 32px;
+  --type-row-title-size-fluid: clamp(30px, 2.5vw, var(--type-row-title-size));
 
   /* Body */
   --type-p1-size: 24px;

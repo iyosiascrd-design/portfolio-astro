@@ -995,7 +995,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
   const shown = services.find((x) => x.id === shownId) ?? services[0]
   const flat = (str = "") => str.replace(/\n/g, " ")
   const copyClass =
-    "svc-keywords !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] m-0"
+    "svc-keywords !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] m-0"
   const topPad = "lg:pt-[clamp(72px,13svh,150px)]"
 
   return (
@@ -1003,7 +1003,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
     <section
       ref={rootRef}
       style={{ "--svc-row-h": "clamp(52px, 5.9svh, 86px)" }}
-      className="relative grid grid-cols-1 grid-rows-[auto_auto_1fr] lg:grid-cols-[33%_minmax(0,1fr)_24%] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] max-md:pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 bg-black text-[#cfcfcf] overflow-clip"
+      className="relative grid grid-cols-1 grid-rows-[auto_auto_1fr] lg:grid-cols-[33%_minmax(0,1fr)_calc((100%_-_220px)/4_+_40px)] lg:grid-rows-[1fr_auto] w-full min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] p-5 pb-[max(52px,calc(env(safe-area-inset-bottom)+24px))] max-md:pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 bg-black text-[var(--text-dark-secondary)] overflow-clip"
     >
       {/* Left, top: title */}
       <h2
@@ -1015,7 +1015,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
       {/* Right, top: intro */}
       <div
         ref={introRef}
-        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] md:max-lg:pt-[calc(60px+clamp(16px,6svh,95px))] max-md:mb-6 lg:pl-4 z-10`}
+        className={`order-2 lg:col-start-3 lg:row-start-1 ${topPad} pt-[72px] md:max-lg:pt-[calc(60px+clamp(16px,6svh,95px))] max-md:mb-6 lg:pl-0 z-10`}
       >
         <MaskRevealText
           as="p"
@@ -1062,7 +1062,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         {services.map((service, index) => {
           const isActive = activeId === service.id
           const isDim = activeId != null && !isActive
-          const tone = isActive ? "!text-[#f2f2f2]" : isDim ? (isDesktop ? "!text-[#575757]" : "!text-[#8c8c8c]") : "!text-[#cfcfcf]"
+          const tone = isActive ? "!text-[var(--text-dark-primary)]" : isDim ? (isDesktop ? "!text-[var(--text-dark-faint)]" : "!text-[var(--text-dark-muted)]") : "!text-[var(--text-dark-secondary)]"
           // Faint hairlines, identical in every state (idle, hover, dim) so they never distract
           const line = "border-white/[0.16]"
           const open = !isDesktop && openId === service.id
@@ -1088,14 +1088,14 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 className="grid grid-cols-[28%_1fr] lg:grid-cols-[29%_1fr] items-center"
               >
                 <span
-                  className={`self-start pt-3 max-lg:self-center max-lg:pt-0 text-[clamp(15px,1.5vw,22px)] max-lg:!text-[12px] leading-none transition-colors duration-300 ${isActive ? "text-[#f2f2f2]" : isDim ? "text-[#575757]" : "text-[#cfcfcf]"}`}
+                  className={`self-start pt-3 max-lg:self-center max-lg:pt-0 text-[clamp(15px,1.5vw,22px)] max-lg:!text-[12px] leading-none transition-colors duration-300 ${isActive ? "text-[var(--text-dark-primary)]" : isDim ? "text-[var(--text-dark-faint)]" : "text-[var(--text-dark-secondary)]"}`}
                 >
                   ({service.id})
                 </span>
                 <span
                   ref={(el) => (titleRefs.current[index] = el)}
                   style={{ display: "inline-block", transformOrigin: "0% 50%" }}
-                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case ${isDesktop ? "!text-[30px]" : open ? "!text-[28px]" : "!text-[16px]"} !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
+                  className={`H2 !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[length:var(--type-row-title-size-fluid)] !leading-none ${tone} whitespace-nowrap will-change-transform transition-[color,font-size] duration-300`}
                 >
                   {service.title}
                 </span>
@@ -1108,10 +1108,10 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                 >
                   <div className="overflow-hidden">
                     <div className="pl-[28%] pb-2 pr-1">
-                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] max-lg:line-clamp-5">
+                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] max-lg:line-clamp-5">
                         {service.captionText}
                       </p>
-                      <p className="svc-keywords m-0 mt-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
+                      <p className="svc-keywords m-0 mt-2 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)]">
                         {flat(service.keywords)}
                       </p>
                     </div>
@@ -1149,13 +1149,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                     onClick={() => onRowTap(service.id)}
                     className="w-full grid grid-cols-[40px_minmax(0,1fr)_16px] items-start gap-x-0 py-5 text-left bg-transparent border-0 px-0 py-5 cursor-pointer outline-none focus-visible:bg-white/[0.04]"
                   >
-                    <span className={`text-[12px] leading-none pt-[0.3em] transition-colors duration-300 ${lit ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>
+                    <span className={`text-[12px] leading-none pt-[3px] transition-colors duration-300 ${lit ? "text-[var(--text-dark-primary)]" : "text-[var(--text-dark-secondary)]"}`}>
                       ({service.id})
                     </span>
-                    <span className={`H2 block !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[24px] !leading-none transition-colors duration-300 ${lit ? "!text-[#f2f2f2]" : "!text-[#cfcfcf]"}`}>
+                    <span className={`H2 block !font-[family-name:'BDO_Grotesk',sans-serif] !normal-case !text-[length:var(--type-row-title-size)] !leading-none transition-colors duration-300 ${lit ? "!text-[var(--text-dark-primary)]" : "!text-[var(--text-dark-secondary)]"}`}>
                       {service.title}
                     </span>
-                    <span aria-hidden="true" className={`relative block w-[14px] h-[14px] mt-[5px] justify-self-end transition-colors duration-300 ${lit ? "text-[#f2f2f2]" : "text-[#cfcfcf]"}`}>
+                    <span aria-hidden="true" className={`relative block w-[14px] h-[14px] mt-[9px] justify-self-end transition-colors duration-300 ${lit ? "text-[var(--text-dark-primary)]" : "text-[var(--text-dark-secondary)]"}`}>
                       <span className="absolute inset-x-0 top-1/2 h-px bg-current" />
                       <span className={`absolute inset-y-0 left-1/2 w-px bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
                     </span>
@@ -1172,10 +1172,10 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
                     style={{ visibility: open ? "visible" : "hidden", transition: open ? "visibility 0s" : "visibility 0s linear 500ms" }}
                   >
                     <div className="pl-[40px] pr-1 pb-5">
-                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf]">
+                      <p className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)]">
                         {service.captionText}
                       </p>
-                      <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c]">
+                      <p className="svc-keywords m-0 mt-3 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)]">
                         {flat(service.keywords)}
                       </p>
                     </div>
@@ -1191,7 +1191,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
 
       {/* Right, bottom: caption title, caption text, then keywords (same size as the text, muted) */}
       <div
-        className="hidden lg:flex order-5 lg:col-start-3 lg:row-start-2 lg:pl-4 lg:mt-0 z-10 flex-col justify-between gap-6 lg:gap-0 self-end"
+        className="hidden lg:flex order-5 lg:col-start-3 lg:row-start-2 lg:pl-0 lg:mt-0 z-10 flex-col justify-between gap-6 lg:gap-0 self-end"
         style={{ minHeight: `calc(var(--svc-row-h) * ${count || 1})` }}
       >
         <div>
@@ -1205,7 +1205,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
           <p
             ref={capTextRef}
             style={{ opacity: IDLE_TEXT }}
-            className="svc-keywords m-0 mt-4 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#cfcfcf] will-change-[transform,opacity]"
+            className="svc-keywords m-0 mt-4 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] will-change-[transform,opacity]"
           >
             {shown?.captionText}
           </p>
@@ -1213,7 +1213,7 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         <p
           ref={keywordsRef}
           style={{ opacity: IDLE_TEXT }}
-          className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[#8c8c8c] will-change-[transform,opacity]"
+          className="svc-keywords m-0 !text-[length:var(--type-body-size)] !leading-[var(--type-body-line-height)] !tracking-[var(--type-body-letter-spacing)] !text-[var(--text-dark-muted)] will-change-[transform,opacity]"
         >
           {flat(shown?.keywords)}
         </p>
