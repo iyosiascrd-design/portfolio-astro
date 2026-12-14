@@ -32,8 +32,150 @@ const HERO_POS_DESKTOP = "50% 50%"
 
 const HERO_TITLE = "Yimaj"
 const HERO_YEAR = "Completed 2025"
-const HERO_TEXT =
-  "Designing the brand identity and 3D visuals that resulted in 62 Million in sales before a single brick was laid."
+const HERO_SERVICES = ["Brand Identity", "3D Visuals"]
+const HERO_CHALLENGE =
+  "Selling apartments before construction begins asks buyers to commit to floor plans on paper. Yimaj Heights needed to show prospective homeowners what the spaces, materials, and shared community would actually feel like."
+const HERO_APPROACH =
+  "We paired a warm, residential identity with detailed 3D architectural visuals and buyer collateral—helping families picture daily life on site and contributing to 62M ETB in pre-construction sales."
+
+// ═════════════ HERO SYSTEM (self-contained): fluid 12-col layout CSS, title fit, intro animation ═════════════
+// ── Hero fluid system ─────────────────────────────────────────────────────────
+// Breakpoints: 640 (tablet) · 1024 (desktop, 12-col reference layout) · 1440 (wide) · 1920 (ultra-wide).
+// Tokens interpolate linearly between each pair of key widths and plateau at the last one.
+const HERO_KEYS = [360, 640, 1024, 1440, 1920]
+const HERO_TOKENS = {
+  "--zs-type": [14, 15, 17, 19, 24], //  copy, labels, meta
+  "--zs-row-gap": [28, 32, 72, 104, 140], //  space between rows (copy -> title on desktop)
+}
+// em the title box is pulled left, so the Z's side bearing lines up with the column edge
+const TITLE_OPTICAL = 0.04
+
+const fluid = (v1, v2, s1, s2) => {
+  const k = (s2 - s1) / (v2 - v1)
+  const base = +(s1 - k * v1).toFixed(3)
+  const slope = +(k * 100).toFixed(4)
+  return `clamp(${Math.min(s1, s2)}px, calc(${base}px + ${slope}vw), ${Math.max(s1, s2)}px)`
+}
+
+const buildHeroCSS = () => {
+  const names = Object.keys(HERO_TOKENS)
+  let css = `.zs-hero{${names.map((n) => `${n}:${HERO_TOKENS[n][0]}px;`).join("")}--zs-col-gap:12px;--zs-title-span:100cqw}`
+  HERO_KEYS.forEach((v, i) => {
+    const last = i === HERO_KEYS.length - 1
+    const decl = names
+      .map((n) => {
+        const t = HERO_TOKENS[n]
+        return `${n}:${last ? `${t[i]}px` : fluid(v, HERO_KEYS[i + 1], t[i], t[i + 1])};`
+      })
+      .join("")
+    css += `@media (min-width:${v}px){.zs-hero{${decl}}}`
+  })
+
+  css += `
+.zs-grid{display:grid;grid-template-columns:minmax(0,1fr);row-gap:var(--zs-row-gap);width:100%}
+.zs-copy{display:flex;flex-direction:column;gap:1.18em;font-size:var(--zs-type)}
+.zs-copy p{font-size:var(--zs-type)!important;line-height:1.18!important;letter-spacing:-0.02em}
+.zs-meta{font-size:var(--zs-type);font-weight:700;line-height:1.15;letter-spacing:-0.01em;text-transform:uppercase;font-family:var(--font-display)}
+.zs-services{display:flex;flex-direction:column}
+.zs-svc{position:relative;display:block}
+.zs-svc+.zs-svc{margin-top:.55em;padding-top:.55em}
+.zs-svc-line{position:absolute;left:0;right:0;top:0;height:1px;background:rgba(255,255,255,.6);transform-origin:left center}
+.zs-svc-mask{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}
+.zs-svc-text{display:block}
+.zs-scroll{display:inline-flex;align-items:center;gap:.4em}
+.zs-title-cell{position:relative;min-width:0}
+.zs-title{font-size:var(--zs-title-fs,calc(var(--zs-title-span)/6.3))!important;margin-left:-${TITLE_OPTICAL}em;width:calc(100% + ${TITLE_OPTICAL}em)!important;max-width:none!important}
+@media (max-width:639.98px){.zs-copy,.zs-title-cell{position:relative;z-index:10}}
+/* <640: meta pinned near the top like before, year hidden, copy above title */
+.zs-year{display:none}
+.zs-services,.zs-scroll{position:absolute;z-index:10;top:max(22.3svh,calc(env(safe-area-inset-top) + 88px))}
+.zs-services{left:var(--page-pad);min-width:11em}
+.zs-scroll{right:var(--page-pad)}
+/* 640-1023: meta row, copy (cols 1-9), title full width */
+@media (min-width:640px){
+  .zs-hero{--zs-col-gap:16px}
+  .zs-grid{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--zs-col-gap)}
+  .zs-services,.zs-scroll{position:static}
+  .zs-services{min-width:0}
+  .zs-year{display:block;grid-area:1/7/2/10;align-self:start}
+  .zs-services{grid-area:1/1/2/7;align-self:start}
+  .zs-scroll{grid-area:1/10/2/13;justify-self:end;align-self:start}
+  .zs-copy{grid-area:2/1/3/10}
+  .zs-title-cell{grid-area:3/1/4/13}
+}
+/* >=1024: reference layout. Copy cols 1-5, title cols 7-12 */
+@media (min-width:1024px){
+  .zs-hero{--zs-col-gap:20px;--zs-title-span:calc((100cqw - var(--zs-col-gap)) / 2)}
+  .zs-copy{grid-area:1/1/2/6}
+  .zs-year{grid-area:1/7/2/10;align-self:start}
+  .zs-scroll{grid-area:1/10/2/13;align-self:start}
+  .zs-services{grid-area:2/1/3/6;align-self:end}
+  .zs-title-cell{grid-area:2/7/3/13;align-self:end}
+}
+@media (min-width:1920px){.zs-hero{--zs-col-gap:24px}}
+`
+  return css
+}
+const HERO_CSS = buildHeroCSS()
+
+/** Fit the title to its grid cell (cols 7-12 on desktop, full width below 1024). CSS gives a first guess; this measures the real font. */
+function useFitHeroTitle(heroRef, cellRef, ghostRef) {
+  useLayoutEffect(() => {
+    const root = heroRef.current
+    const cell = cellRef.current
+    const ghost = ghostRef.current
+    if (!root || !cell || !ghost) return
+    ghost.style.setProperty("font-size", "200px", "important")
+    ghost.style.setProperty("line-height", "1", "important")
+    const fit = () => {
+      const cellW = cell.getBoundingClientRect().width
+      const em = ghost.getBoundingClientRect().width / 200 // advance width in em
+      if (!cellW || !em) return
+      // title box is pulled left by TITLE_OPTICAL em, so it can be that much wider than the cell
+      const fs = cellW / (em - TITLE_OPTICAL)
+      root.style.setProperty("--zs-title-fs", `${Math.floor(fs * 100) / 100}px`)
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(cell)
+    let alive = true
+    document.fonts?.ready.then(() => alive && fit())
+    document.fonts?.addEventListener?.("loadingdone", fit)
+    return () => {
+      alive = false
+      ro.disconnect()
+      document.fonts?.removeEventListener?.("loadingdone", fit)
+    }
+  }, [heroRef, cellRef, ghostRef])
+}
+
+/** Hidden start state. Call from a layout effect (skip when prefers-reduced-motion). */
+function prepHeroIntro() {
+  gsap.set("[data-hero-meta]", { opacity: 0 })
+  gsap.set("[data-svc-text]", { yPercent: 110 })
+  gsap.set("[data-svc-line]", { scaleX: 0 })
+}
+
+/** Intro animation. Call inside gsap.context(..., heroRef) once the page is ready; pass heroRef.current. */
+function playHeroIntro(root) {
+  gsap.to("[data-hero-meta]", { opacity: 1, duration: 0.9, delay: 0.6, ease: "power2.out" })
+
+  // Scroll arrow loops forever
+  gsap
+    .timeline({ repeat: -1, repeatDelay: 0.35, delay: 0.6 })
+    .fromTo("[data-scroll-arrow]", { y: -8, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power2.out" })
+    .to("[data-scroll-arrow]", { y: 10, opacity: 0, duration: 0.78, ease: "power2.in" })
+
+  // Services: each divider draws left to right, then its label rises out of a mask. 120ms stagger per row.
+  const svcTl = gsap.timeline({ delay: 0.6 })
+  gsap.utils.toArray("[data-svc]", root).forEach((row, i) => {
+    const at = i * 0.12
+    const line = row.querySelector("[data-svc-line]")
+    const text = row.querySelector("[data-svc-text]")
+    if (line) svcTl.to(line, { scaleX: 1, duration: 0.9, ease: "expo.out" }, at)
+    svcTl.to(text, { yPercent: 0, duration: 0.8, ease: "expo.out" }, at + (line ? 0.1 : 0))
+  })
+}
 
 // Order matters: videos are queued in the order they appear on the page.
 const ASSETS = {
@@ -273,6 +415,9 @@ export default function YimajCaseStudy() {
 
   const rootRef = useRef(null)
   const heroRef = useRef(null)
+  const titleCellRef = useRef(null)
+  const titleGhostRef = useRef(null)
+  useFitHeroTitle(heroRef, titleCellRef, titleGhostRef)
   const [heroLoaded, setHeroLoaded] = useState(false)
 
   useEffect(() => {
@@ -283,11 +428,14 @@ export default function YimajCaseStudy() {
     }
   }, [setHeaderLight, heroFade])
 
+  // Set the start state once, scoped to this hero, so it can never touch a page that is leaving
   useLayoutEffect(() => {
     if (prefersReducedMotion()) return
-    if (!pageTransition?.isSharedEntry?.()) gsap.set("[data-hero-img]", { scale: 1.25 })
-    gsap.set("[data-hero-meta]", { opacity: 0 })
-  }, [pageTransition])
+    gsap.context(() => {
+      if (!pageTransition?.isSharedEntry?.()) gsap.set("[data-hero-img]", { scale: 1.25 })
+      prepHeroIntro()
+    }, heroRef)
+  }, [])
 
   useEffect(() => {
     const img = heroRef.current?.querySelector("[data-hero-img]")
@@ -312,23 +460,15 @@ export default function YimajCaseStudy() {
     const ctx = gsap.context(() => {
       gsap.to("[data-hero-img]", { scale: 1, duration: 2.6, ease: "power3.out", force3D: true })
     }, heroRef)
-    return () => ctx.revert()
+    return () => ctx.kill() // keep the current frame; revert() would snap back
   }, [heroReady])
 
   useEffect(() => {
     if (!ready || prefersReducedMotion()) return
     const ctx = gsap.context(() => {
-      gsap.to("[data-hero-meta]", { opacity: 1, duration: 0.9, delay: 0.6, ease: "power2.out" })
-      gsap
-        .timeline({ repeat: 2, repeatDelay: 0.8 })
-        .fromTo(
-          "[data-scroll-arrow]",
-          { y: -8, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.42, ease: "power2.out" }
-        )
-        .to("[data-scroll-arrow]", { y: 10, opacity: 0, duration: 0.78, ease: "power2.in" })
+      playHeroIntro(heroRef.current)
     }, heroRef)
-    return () => ctx.revert()
+    return () => ctx.kill() // keep the current frame; revert() would snap back
   }, [ready])
 
   const [introSettled, setIntroSettled] = useState(false)
@@ -381,11 +521,12 @@ export default function YimajCaseStudy() {
       className="w-full min-h-screen overflow-x-clip bg-[var(--bg-light)] text-[var(--text-light-primary)]"
     >
       {/* HERO */}
+      <style>{HERO_CSS}</style>
       <section
         data-header-bg="dark"
         ref={heroRef}
         style={{ "--hero-pos-m": HERO_POS_MOBILE, "--hero-pos-d": HERO_POS_DESKTOP }}
-        className="sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
+        className="zs-hero sticky top-0 z-0 w-full h-[100dvh] bg-[var(--bg-surface-dark)] overflow-hidden flex flex-col justify-end px-[var(--page-pad)] pb-[max(40px,calc(env(safe-area-inset-bottom)+24px))] md:pb-[var(--cs-gap)] lg:pb-[64px]"
       >
         <Media
           src={ASSETS.hero}
@@ -395,47 +536,72 @@ export default function YimajCaseStudy() {
         />
         <div className={CS_HERO_SCRIM} aria-hidden="true" />
 
-        <div className={`${CONTAINER} relative z-10`}>
-          <div
-            data-hero-meta
-            className="max-md:fixed max-md:inset-x-[var(--page-pad)] max-md:top-[max(22.3svh,calc(env(safe-area-inset-top)+88px))] md:relative flex justify-between max-md:items-start md:grid md:grid-cols-12 md:max-lg:gap-x-[16px] lg:gap-x-[20px] text-white text-[16px] sm:max-md:portrait:text-[20px] md:text-[18px] uppercase font-semibold [font-family:var(--font-display)]"
-          >
-            <span className="md:col-span-6 inline-flex flex-col items-start gap-[4px]">
-              <span>Brand Identity</span>
-              <span>3D Visuals</span>
-            </span>
-            <span className="max-md:hidden md:col-start-7 md:col-span-3">{HERO_YEAR}</span>
-            <span className="inline-flex items-center gap-[0.4em] md:col-start-10 md:col-span-3 md:justify-self-end">
-              Scroll Down
-              <span data-scroll-arrow className="inline-flex">
-                <ArrowDown className="w-[1.1em] h-[1.1em]" strokeWidth={2.2} aria-hidden="true" />
-              </span>
-            </span>
-          </div>
-
-          <div className="[container-type:inline-size] flex flex-col lg:grid lg:grid-cols-12 lg:gap-x-[20px] justify-between lg:items-end w-full text-white pt-0 md:pt-[100px] lg:pt-[180px]">
-            <div className="max-w-[min(660px,46vw)] max-lg:max-w-none lg:max-w-none lg:col-span-5 md:max-lg:max-w-[60vw] max-lg:mb-[48px]">
+        <div className="w-full max-w-[1680px] mx-auto min-[640px]:relative z-10 min-[640px]:[container-type:inline-size]">
+          <div className="zs-grid text-white">
+            <div className="zs-copy">
+              <span data-hero-meta className="zs-meta">The Challenge</span>
               <MaskRevealText
                 as="p"
                 active={ready}
                 mode="words"
                 delay={0.25}
-                stagger={0.05}
+                stagger={0.03}
                 className={`${CS_HERO_PARA} [text-wrap:pretty]`}
               >
-                {HERO_TEXT}
+                {HERO_CHALLENGE}
+              </MaskRevealText>
+              <span data-hero-meta className="zs-meta">The Approach</span>
+              <MaskRevealText
+                as="p"
+                active={ready}
+                mode="words"
+                delay={0.45}
+                stagger={0.03}
+                className={`${CS_HERO_PARA} [text-wrap:pretty]`}
+              >
+                {HERO_APPROACH}
               </MaskRevealText>
             </div>
 
-            <MaskRevealText
-              as="h1"
-              mode="words"
-              active={ready}
-              delay={0.25}
-              className="CaseH1 lg:col-start-7 lg:col-span-6 lg:justify-self-start lg:-ml-[0.04em] uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap max-lg:tracking-[-0.02em] max-lg:text-[clamp(2.5rem,22cqw,7.5rem)]"
-            >
-              {HERO_TITLE}
-            </MaskRevealText>
+            <span data-hero-meta className="zs-meta zs-year">{HERO_YEAR}</span>
+
+            <span data-hero-meta className="zs-meta zs-scroll">
+              Scroll Down
+              <span data-scroll-arrow className="inline-flex">
+                <ArrowDown className="w-[1.1em] h-[1.1em]" strokeWidth={2.2} aria-hidden="true" />
+              </span>
+            </span>
+
+            <span className="zs-meta zs-services">
+              {HERO_SERVICES.map((s, i) => (
+                <span key={s} data-svc className="zs-svc">
+                  {i > 0 && <span data-svc-line className="zs-svc-line" aria-hidden="true" />}
+                  <span className="zs-svc-mask">
+                    <span data-svc-text className="zs-svc-text">{s}</span>
+                  </span>
+                </span>
+              ))}
+            </span>
+
+            <div ref={titleCellRef} className="zs-title-cell">
+              {/* Invisible 1-line twin of the title, measured to fit the font size to the cell width. */}
+              <span
+                ref={titleGhostRef}
+                aria-hidden="true"
+                className="CaseH1 uppercase whitespace-nowrap !tracking-[-0.03em] invisible pointer-events-none absolute left-0 top-0"
+              >
+                {HERO_TITLE}
+              </span>
+              <MaskRevealText
+                as="h1"
+                mode="words"
+                active={ready}
+                delay={0.25}
+                className="zs-title CaseH1 uppercase !leading-[1.1] -my-[0.125em] whitespace-nowrap !tracking-[-0.03em]"
+              >
+                {HERO_TITLE}
+              </MaskRevealText>
+            </div>
           </div>
         </div>
       </section>
