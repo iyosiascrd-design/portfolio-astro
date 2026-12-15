@@ -32,7 +32,7 @@ const HERO_POS_DESKTOP = "50% 50%"
 
 const HERO_TITLE = "Yimaj"
 const HERO_YEAR = "Completed 2025"
-const HERO_SERVICES = ["Brand Identity", "3D Visuals"]
+const HERO_SERVICES = ["Brand Identity", "Editorial Design", "3D Visuals"]
 const HERO_CHALLENGE =
   "Selling apartments before construction begins asks buyers to commit to floor plans on paper. Yimaj Heights needed to show prospective homeowners what the spaces, materials, and shared community would actually feel like."
 const HERO_APPROACH =

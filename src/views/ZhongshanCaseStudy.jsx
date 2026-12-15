@@ -41,7 +41,7 @@ const HERO_POS_DESKTOP = "50% 50%"
 
 const HERO_TITLE = "Zhongshan"
 const HERO_YEAR = "Completed 2025"
-const HERO_SERVICES = ["Brand Identity", "3D Visuals", "Editorial Design"]
+const HERO_SERVICES = ["Brand Identity", "Editorial Design", "3D Visuals"]
 const HERO_CHALLENGE =
   "Sourcing building materials means vetting factories, comparing technical specs, and managing logistics across borders and languages."
 const HERO_APPROACH =
