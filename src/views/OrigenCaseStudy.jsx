@@ -39,7 +39,7 @@ const HERO_POS_DESKTOP = "50% 50%"
 
 const HERO_TITLE = "Origen"
 const HERO_YEAR = "Completed 2025"
-const HERO_SERVICES = ["Brand Identity", "Packaging Design", "3D Visuals"]
+const HERO_SERVICES = ["Brand Identity", "Packaging Design", "Editorial Design"]
 const HERO_CHALLENGE =
   "Ethiopia is the birthplace of coffee, yet specialty brands abroad rarely reflect that origin beyond surface clichés. Origen needed to stand out on shelves in Spain’s specialty coffee market without losing its Ethiopian roots."
 const HERO_APPROACH =

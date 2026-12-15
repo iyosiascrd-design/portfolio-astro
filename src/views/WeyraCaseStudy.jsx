@@ -38,7 +38,7 @@ gsap.registerPlugin(ScrollTrigger)
 
 const HERO_TITLE = "Weyra"
 const HERO_YEAR = "Completed 2023"
-const HERO_SERVICES = ["Brand Identity", "3D Visuals"]
+const HERO_SERVICES = ["Brand Identity", "Editorial Design", "Digital Design"]
 const HERO_CHALLENGE =
   "Young people are usually treated as leaders of tomorrow while their work today goes unrecognized. Weyra needed a visual system that moved away from stiff institutional graphics and put youth peacebuilders front and center."
 const HERO_APPROACH =
