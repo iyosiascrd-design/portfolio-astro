@@ -550,11 +550,12 @@ function SiteLayoutInternal() {
 
   // Layout effect so the reset happens before paint. In a normal effect the new
   // page is drawn at the old scroll position for a frame and then jumps.
+  // Not on first load, so the browser can restore your place after a reload.
+  const previousPath = useRef(pathname)
   useLayoutEffect(() => {
-    const landingOnSection = !!window.location.hash
-    if (!landingOnSection) {
-      window.scrollTo(0, 0)
-    }
+    if (previousPath.current === pathname) return
+    previousPath.current = pathname
+    if (!window.location.hash) window.scrollTo(0, 0)
   }, [pathname])
 
   const scrollToTarget = useCallback((target, options = {}) => {

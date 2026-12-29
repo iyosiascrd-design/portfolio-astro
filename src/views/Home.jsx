@@ -423,11 +423,6 @@ export default function Home() {
   }, [pageReady])
 
   useEffect(() => {
-    if (window.location.hash) return
-    window.scrollTo(0, 0)
-  }, [])
-
-  useEffect(() => {
     if (vp.isMobile) return
     return whenIdle(() => {
       SERVICE_IMAGES.forEach((src) => {

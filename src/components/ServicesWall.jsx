@@ -775,11 +775,13 @@ export default function ServicesWall({ services = [], images = WALL_IMAGES }) {
         u.uSat.value = 1 - BACK_DESATURATE * far
         u.uBias.value = LENS_SOFTEN * L
         u.uHair.value = 1 / s
-        u.uOpacity.value = opacity
+        // hidden until its photo has loaded, then fades in (no dark placeholder cards)
+        c.in = u.uMap.value === gl.blank ? 0 : Math.min(1, (c.in ?? 0) + dt / 0.6)
+        u.uOpacity.value = opacity * c.in
 
         const ro = Math.round(depth * 100) + Math.round(w * 500)
         mesh.renderOrder = ro
-        mesh.visible = opacity > 0.01
+        mesh.visible = opacity * c.in > 0.01
         mesh.position.set(x, -y, zLift)
         mesh.quaternion.copy(qCard)
         mesh.scale.set(s, s, s)
