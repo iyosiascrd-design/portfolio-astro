@@ -206,7 +206,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
       }
       const column = Math.max(0, Math.round(rect.left / (rect.width || 1)))
       setReveal({
-        delay: TICKER_REVEAL.delay + column * TICKER_REVEAL.stagger,
+        delay: (TICKER_REVEAL.delay + column * TICKER_REVEAL.stagger) / 2,
         instant: false,
         cardH,
       })
@@ -219,7 +219,7 @@ const TickerSlideBase = ({ src, project, ready, onClick, fetchPriority, isClone 
     const caption = captionRef.current
     if (!reveal || reveal.instant || !card || typeof card.animate !== "function") return
     const delay = reveal.delay * 1000
-    const dur = TICKER_REVEAL.duration * 1000
+    const dur = TICKER_REVEAL.duration * 500
 
     const from = String(TICKER_REVEAL.from)
     const cardFrom = `translateY(${from})`
