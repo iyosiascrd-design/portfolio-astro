@@ -26,6 +26,9 @@ export const PENDING_SCROLL_KEY = "pendingScroll"
 
 const SCROLL_OFFSET = 0
 
+// The header also appears while the mouse is within this many px of the top of the window.
+const PEEK_ZONE = 140
+
 const GET_IN_TOUCH = { label: "Get In Touch", href: "mailto:info@iyosiasdesign.com" }
 
 const SOCIALS_LEFT = [
@@ -227,6 +230,7 @@ export default function Header({ scrollToTarget }) {
     const [revealActive, setRevealActive] = useState(false)
     const [hidden, setHidden] = useState(false)
     const [activeTarget, setActiveTarget] = useState(null)
+    const [peek, setPeek] = useState(false)
 
     const headerRef = useRef(null)
     const rowRef = useRef(null)
@@ -480,6 +484,25 @@ export default function Header({ scrollToTarget }) {
         }
     }, [menuOpen, location.pathname])
 
+    // Reveal on mouse near the top. Touch and pen are ignored.
+    useEffect(() => {
+        const onMove = (e) => {
+            if (e.pointerType === "mouse") setPeek(e.clientY <= PEEK_ZONE)
+        }
+        // Ends the peek if the mouse leaves the window from below the zone. Leaving from inside
+        // the zone keeps it, so overshooting into the browser toolbar doesn't hide the header.
+        const onLeave = (e) => {
+            if (e.pointerType === "mouse" && e.clientY > PEEK_ZONE) setPeek(false)
+        }
+        const root = document.documentElement
+        window.addEventListener("pointermove", onMove, { passive: true })
+        root.addEventListener("pointerleave", onLeave)
+        return () => {
+            window.removeEventListener("pointermove", onMove)
+            root.removeEventListener("pointerleave", onLeave)
+        }
+    }, [])
+
     useEffect(() => {
         const mq = window.matchMedia("(min-width: 1024px)")
         const onChange = (e) => {
@@ -645,6 +668,7 @@ export default function Header({ scrollToTarget }) {
     }
 
     const textColorClass = "text-white"
+    const isHidden = hidden && !peek
 
     const logoSize = `h-[28px] lg:h-[34px] w-auto block`
 
@@ -657,10 +681,10 @@ export default function Header({ scrollToTarget }) {
                     transitionProperty: "transform, opacity",
                     transitionDuration: "300ms",
                     transitionTimingFunction: "cubic-bezier(0.32, 0.72, 0, 1)",
-                    transform: hidden
+                    transform: isHidden
                         ? "translate3d(0, calc(-100% - env(safe-area-inset-top, 0px) - 12px), 0)"
                         : "translate3d(0, 0, 0)",
-                    opacity: hidden ? 0 : 1,
+                    opacity: isHidden ? 0 : 1,
                 }}
                 className={`fixed top-0 left-0 w-full z-50 mix-blend-difference text-white pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] select-none motion-reduce:!transition-none h-[80px] ${BDO_FONT}`}
             >
