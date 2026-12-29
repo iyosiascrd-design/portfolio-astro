@@ -8,16 +8,13 @@ import { usePageTransition, announcePageLanded } from "./PageTransitionOverlay"
 
 const LOGO_WHITE = "/iyosias-logo-white.svg"
 
-// Desktop nav sits on the page's 12-column grid (20px margin, 20px gutter).
-// The nav is a 7-column subgrid that starts at page column 6, so these slots land on
-// page columns 6, 8 and 10, and "Get In Touch" is right-aligned in columns 11-12.
-// Change the col-start numbers to move a link (sub-column n = page column n + 5).
+// Desktop nav: Work starts on page column 8 (column 6 below 1280px), "Get In Touch" ends
+// at the right edge, and the space between the four items is shared equally.
 const NAV = [
-    { label: "Work", desktop: "Work", target: "#work", col: "col-start-1 row-start-1" },
-    { label: "Services", desktop: "Service", target: "#services", col: "col-start-3 row-start-1" },
-    { label: "About Me", desktop: "About Me", target: "#about", col: "col-start-5 row-start-1" },
+    { label: "Work", desktop: "Work", target: "#work" },
+    { label: "Services", desktop: "Service", target: "#services" },
+    { label: "About Me", desktop: "About Me", target: "#about" },
 ]
-const GET_IN_TOUCH_COL = "col-start-6 col-span-2 row-start-1 justify-self-end"
 
 const WORK_ROUTE = "/work"
 const hrefFor = (target) => (target === "#work" ? WORK_ROUTE : target)
@@ -697,9 +694,9 @@ export default function Header({ scrollToTarget }) {
 
                     <nav
                         aria-label="Primary"
-                        className={`hidden lg:grid col-start-6 col-span-7 row-start-1 grid-cols-subgrid items-center pointer-events-none ${textColorClass}`}
+                        className={`hidden lg:flex col-start-6 col-span-7 xl:col-start-8 xl:col-span-5 row-start-1 justify-between items-center pointer-events-none ${textColorClass}`}
                     >
-                        {NAV.map(({ desktop, target, label, col }) => {
+                        {NAV.map(({ desktop, target, label }) => {
                             const isActive = activeTarget === target
                             return (
                                 <a
@@ -707,7 +704,7 @@ export default function Header({ scrollToTarget }) {
                                     href={hrefFor(target)}
                                     onClick={(e) => handleNavClick(e, target)}
                                     aria-current={isActive ? (target === "#work" ? "page" : "location") : undefined}
-                                    className={`${col} block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current [@media(hover:hover)]:hover:opacity-100 ${isActive ? "opacity-100" : "opacity-60"}`}
+                                    className={`block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current [@media(hover:hover)]:hover:opacity-100 ${isActive ? "opacity-100" : "opacity-60"}`}
                                 >
                                     <RollText className={NAV_TEXT} text={desktop} />
                                 </a>
@@ -715,7 +712,7 @@ export default function Header({ scrollToTarget }) {
                         })}
                         <a
                             href={GET_IN_TOUCH.href}
-                            className={`${GET_IN_TOUCH_COL} block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current`}
+                            className={`block w-fit cursor-pointer pointer-events-auto rounded-sm transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current`}
                         >
                             <RollText className={NAV_TEXT} text={GET_IN_TOUCH.label} />
                         </a>
